@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
-use App\Enums\UserRole;
+use App\Enums\RoleSlug;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -16,12 +16,13 @@ class User extends Authenticatable
     use HasFactory, Notifiable, SoftDeletes;
 
     protected $fillable = [
+        'role_id',
         'name',
         'email',
         'password',
-        'role',
+        'status',
         'phone',
-        'is_active',
+        'last_login_at',
     ];
 
     protected $hidden = [
@@ -29,85 +30,86 @@ class User extends Authenticatable
         'remember_token',
     ];
 
+    protected $with = ['role'];
+
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
-            'role' => UserRole::class,
-            'is_active' => 'boolean',
         ];
     }
 
-    public function isSuperAdmin(): bool
+    public function role(): BelongsTo
     {
-        return $this->role === UserRole::SUPER_ADMIN;
+        return $this->belongsTo(Role::class);
     }
 
-    public function isAdmin(): bool
+    public function trainee(): HasOne
     {
-        return $this->role === UserRole::ADMIN || $this->role === UserRole::SUPER_ADMIN;
+        return $this->hasOne(Trainee::class);
     }
 
-    public function isAcademicCoordinator(): bool
+    public function instructor(): HasOne
     {
-        return $this->role === UserRole::ACADEMIC_COORDINATOR;
-    }
-
-    public function isInstructor(): bool
-    {
-        return $this->role === UserRole::INSTRUCTOR;
-    }
-
-    public function isTeachingAssistant(): bool
-    {
-        return $this->role === UserRole::TEACHING_ASSISTANT;
-    }
-
-    public function isTrainee(): bool
-    {
-        return $this->role === UserRole::TRAINEE;
-    }
-
-    public function isAuditor(): bool
-    {
-        return $this->role === UserRole::AUDITOR;
-    }
-
-    public function cohorts(): BelongsToMany
-    {
-        return $this->belongsToMany(Cohort::class)->withPivot('enrolled_at');
-    }
-
-    public function programmes(): BelongsToMany
-    {
-        return $this->belongsToMany(Programme::class, 'programme_user')
-            ->withPivot('enrolled_at', 'status', 'notes')
-            ->withTimestamps();
-    }
-
-    public function attempts(): HasMany
-    {
-        return $this->hasMany(Attempt::class);
-    }
-
-    public function quizAttempts(): HasMany
-    {
-        return $this->hasMany(QuizAttempt::class);
-    }
-
-    public function badges(): BelongsToMany
-    {
-        return $this->belongsToMany(Badge::class, 'user_badges')->withPivot('awarded_at');
-    }
-
-    public function certificates(): HasMany
-    {
-        return $this->hasMany(Certificate::class);
+        return $this->hasOne(Instructor::class);
     }
 
     public function auditLogs(): HasMany
     {
-        return $this->hasMany(AuditLog::class);
+        return $this->hasMany(ActivityAuditLog::class);
+    }
+
+    public function roleSlug(): ?string
+    {
+        return $this->role?->slug;
+    }
+
+    public function hasRole(RoleSlug|string ...$roles): bool
+    {
+        $slug = $this->roleSlug();
+        if ($slug === null) {
+            return false;
+        }
+
+        foreach ($roles as $role) {
+            $value = $role instanceof RoleSlug ? $role->value : $role;
+            if ($slug === $value) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole(RoleSlug::SUPER_ADMIN);
+    }
+
+    public function isTrainingAdmin(): bool
+    {
+        return $this->hasRole(RoleSlug::TRAINING_ADMIN);
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->hasRole(RoleSlug::SUPER_ADMIN, RoleSlug::TRAINING_ADMIN);
+    }
+
+    public function isInstructor(): bool
+    {
+        return $this->hasRole(RoleSlug::INSTRUCTOR);
+    }
+
+    public function isTrainee(): bool
+    {
+        return $this->hasRole(RoleSlug::TRAINEE);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === 'active';
     }
 }

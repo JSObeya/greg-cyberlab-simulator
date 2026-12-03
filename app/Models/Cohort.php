@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -10,28 +11,25 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Cohort extends Model
 {
-    use SoftDeletes;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'course_id',
-        'programme_id',
-        'academic_session_id',
-        'name',
         'code',
+        'name',
+        'instructor_id',
         'start_date',
         'end_date',
-        'max_capacity',
-        'status',
+        'competency_threshold',
         'is_active',
     ];
 
     protected function casts(): array
     {
         return [
-            'start_date' => 'datetime',
-            'end_date' => 'datetime',
+            'start_date' => 'date',
+            'end_date' => 'date',
             'is_active' => 'boolean',
-            'max_capacity' => 'integer',
         ];
     }
 
@@ -40,32 +38,32 @@ class Cohort extends Model
         return $this->belongsTo(Course::class);
     }
 
-    public function programme(): BelongsTo
+    public function instructor(): BelongsTo
     {
-        return $this->belongsTo(Programme::class);
+        return $this->belongsTo(Instructor::class);
     }
 
-    public function academicSession(): BelongsTo
+    public function enrolments(): HasMany
     {
-        return $this->belongsTo(AcademicSession::class);
+        return $this->hasMany(Enrolment::class);
     }
 
-    public function instructors(): BelongsToMany
+    public function trainees(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'cohort_instructors')
-            ->withPivot('is_primary', 'assigned_at')
+        return $this->belongsToMany(Trainee::class, 'enrolments')
+            ->withPivot(['enrolled_at', 'status'])
             ->withTimestamps();
     }
 
-    public function users(): BelongsToMany
+    public function laboratoryAssignments(): HasMany
     {
-        return $this->belongsToMany(User::class)
-            ->withPivot('enrolled_at', 'status', 'completed_at', 'notes')
-            ->withTimestamps();
+        return $this->hasMany(CohortLaboratoryAssignment::class);
     }
 
-    public function quizzes(): HasMany
+    public function laboratories(): BelongsToMany
     {
-        return $this->hasMany(Quiz::class);
+        return $this->belongsToMany(Laboratory::class, 'cohort_laboratory_assignments')
+            ->withPivot(['allowed_modes_json', 'time_limit_minutes', 'due_at', 'assigned_by'])
+            ->withTimestamps();
     }
 }

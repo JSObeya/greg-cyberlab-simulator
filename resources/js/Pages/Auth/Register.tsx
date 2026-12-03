@@ -7,27 +7,28 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { FormEventHandler, useState } from 'react';
 import { Eye, EyeOff, ShieldCheck, Loader2 } from 'lucide-react';
 
-interface ProgrammeOption {
+interface CohortOption {
     id: number;
-    title: string;
     code: string;
+    name: string;
+    course?: { code: string; title: string };
 }
 
-export default function Register({ programmes = [] }: { programmes?: ProgrammeOption[] }) {
+export default function Register({ cohorts = [] }: { cohorts?: CohortOption[] }) {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         email: '',
         phone: '',
-        programme_id: '',
+        organization: 'Greg & Co. ICT Hub',
+        cohort_id: '',
         password: '',
         password_confirmation: '',
     });
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
-
         post(route('register'), {
             onFinish: () => reset('password', 'password_confirmation'),
         });
@@ -35,20 +36,19 @@ export default function Register({ programmes = [] }: { programmes?: ProgrammeOp
 
     return (
         <GuestLayout>
-            <Head title="Cadet Registration" />
+            <Head title="Trainee Registration — Greg & Co. ICT Hub" />
 
-            <div className="mb-5 p-3.5 rounded-xl bg-blue-950/60 border border-blue-800/60 text-blue-200 text-xs flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+            <div className="mb-5 p-3.5 rounded-xl bg-cyan-950/60 border border-cyan-800/60 text-cyan-100 text-xs flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                 <div>
-                    <span className="font-bold block text-white">Academy Admission Directive</span>
-                    <span>All new trainee registrations undergo verification and require Administrator approval before account activation.</span>
+                    <span className="font-bold block text-white">Greg &amp; Co. ICT Hub Admission Policy</span>
+                    <span>New trainee registrations require Administrator verification and approval before simulator login is activated.</span>
                 </div>
             </div>
 
             <form onSubmit={submit} className="space-y-4">
                 <div>
-                    <InputLabel htmlFor="name" value="Full Name / Rank" />
-
+                    <InputLabel htmlFor="name" value="Full Name" />
                     <TextInput
                         id="name"
                         name="name"
@@ -56,17 +56,15 @@ export default function Register({ programmes = [] }: { programmes?: ProgrammeOp
                         className="mt-1 block w-full"
                         autoComplete="name"
                         isFocused={true}
-                        placeholder="e.g. Sub-Lt John Adebayo"
+                        placeholder="e.g. Chukwuemeka Okafor"
                         onChange={(e) => setData('name', e.target.value)}
                         required
                     />
-
                     <InputError message={errors.name} className="mt-1" />
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="email" value="Official / Cadet Email" />
-
+                    <InputLabel htmlFor="email" value="Email Address" />
                     <TextInput
                         id="email"
                         type="email"
@@ -74,56 +72,61 @@ export default function Register({ programmes = [] }: { programmes?: ProgrammeOp
                         value={data.email}
                         className="mt-1 block w-full"
                         autoComplete="username"
-                        placeholder="cadet@navy-cyberlab.ng"
+                        placeholder="trainee@gregicthub.example"
                         onChange={(e) => setData('email', e.target.value)}
                         required
                     />
-
                     <InputError message={errors.email} className="mt-1" />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                        <InputLabel htmlFor="phone" value="Phone / Duty Contact (Optional)" />
-
+                        <InputLabel htmlFor="phone" value="Phone (Optional)" />
                         <TextInput
                             id="phone"
-                            type="text"
                             name="phone"
                             value={data.phone}
                             className="mt-1 block w-full"
-                            placeholder="+234 803 000 0000"
+                            placeholder="+234 800 000 0000"
                             onChange={(e) => setData('phone', e.target.value)}
                         />
-
                         <InputError message={errors.phone} className="mt-1" />
                     </div>
 
                     <div>
-                        <InputLabel htmlFor="programme_id" value="Assigned Programme" />
-
-                        <select
-                            id="programme_id"
-                            name="programme_id"
-                            value={data.programme_id}
-                            onChange={(e) => setData('programme_id', e.target.value)}
-                            className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 text-sm shadow-xs focus:border-indigo-500 focus:ring-indigo-500"
-                        >
-                            <option value="">-- Select Programme (Optional) --</option>
-                            {programmes.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                    {p.title} ({p.code})
-                                </option>
-                            ))}
-                        </select>
-
-                        <InputError message={errors.programme_id} className="mt-1" />
+                        <InputLabel htmlFor="organization" value="Organization / Unit" />
+                        <TextInput
+                            id="organization"
+                            name="organization"
+                            value={data.organization}
+                            className="mt-1 block w-full"
+                            onChange={(e) => setData('organization', e.target.value)}
+                        />
+                        <InputError message={errors.organization} className="mt-1" />
                     </div>
                 </div>
 
                 <div>
-                    <InputLabel htmlFor="password" value="Password" />
+                    <InputLabel htmlFor="cohort_id" value="Training Cohort" />
+                    <select
+                        id="cohort_id"
+                        name="cohort_id"
+                        value={data.cohort_id}
+                        onChange={(e) => setData('cohort_id', e.target.value)}
+                        className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 text-sm shadow-xs focus:border-cyan-500 focus:ring-cyan-500"
+                    >
+                        <option value="">-- Select Training Cohort (Optional) --</option>
+                        {cohorts.map((c) => (
+                            <option key={c.id} value={c.id}>
+                                {c.name} ({c.code})
+                            </option>
+                        ))}
+                    </select>
+                    <InputError message={errors.cohort_id} className="mt-1" />
+                </div>
 
+                <div>
+                    <InputLabel htmlFor="password" value="Password" />
                     <div className="relative mt-1">
                         <TextInput
                             id="password"
@@ -138,22 +141,17 @@ export default function Register({ programmes = [] }: { programmes?: ProgrammeOp
                         <button
                             type="button"
                             onClick={() => setShowPassword(!showPassword)}
-                            className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+                            className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200"
                             tabIndex={-1}
                         >
-                            {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                     </div>
-
                     <InputError message={errors.password} className="mt-1" />
                 </div>
 
                 <div>
-                    <InputLabel
-                        htmlFor="password_confirmation"
-                        value="Confirm Password"
-                    />
-
+                    <InputLabel htmlFor="password_confirmation" value="Confirm Password" />
                     <div className="relative mt-1">
                         <TextInput
                             id="password_confirmation"
@@ -162,35 +160,25 @@ export default function Register({ programmes = [] }: { programmes?: ProgrammeOp
                             value={data.password_confirmation}
                             className="block w-full pr-10"
                             autoComplete="new-password"
-                            onChange={(e) =>
-                                setData('password_confirmation', e.target.value)
-                            }
+                            onChange={(e) => setData('password_confirmation', e.target.value)}
                             required
                         />
                         <button
                             type="button"
                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                            className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition"
+                            className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200"
                             tabIndex={-1}
                         >
-                            {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                            {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
                     </div>
-
-                    <InputError
-                        message={errors.password_confirmation}
-                        className="mt-1"
-                    />
+                    <InputError message={errors.password_confirmation} className="mt-1" />
                 </div>
 
                 <div className="pt-2 flex items-center justify-between">
-                    <Link
-                        href={route('login')}
-                        className="text-xs text-gray-400 hover:text-white underline transition"
-                    >
-                        Already registered? Log in
+                    <Link href={route('login')} className="text-xs text-slate-400 hover:text-white underline">
+                        Already registered? Sign In
                     </Link>
-
                     <PrimaryButton className="inline-flex items-center gap-2" disabled={processing}>
                         {processing && <Loader2 className="w-4 h-4 animate-spin" />}
                         <span>Submit Registration</span>

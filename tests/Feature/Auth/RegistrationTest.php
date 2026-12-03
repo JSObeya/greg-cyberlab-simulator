@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use Database\Seeders\RoleAndUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,12 +19,15 @@ class RegistrationTest extends TestCase
 
     public function test_new_users_can_register_and_are_pending_admin_approval(): void
     {
+        $this->seed(RoleAndUserSeeder::class);
+
         $response = $this->post('/register', [
-            'name' => 'Test Cadet',
-            'email' => 'cadet@example.com',
+            'name' => 'Test Trainee',
+            'email' => 'newtrainee@gregicthub.example',
             'phone' => '+234 803 111 2233',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'organization' => 'Greg & Co. ICT Hub',
+            'password' => 'StrongPass2026!',
+            'password_confirmation' => 'StrongPass2026!',
         ]);
 
         $this->assertGuest();
@@ -31,8 +35,8 @@ class RegistrationTest extends TestCase
         $response->assertSessionHas('status');
 
         $this->assertDatabaseHas('users', [
-            'email' => 'cadet@example.com',
-            'is_active' => false,
+            'email' => 'newtrainee@gregicthub.example',
+            'status' => 'pending',
         ]);
     }
 }

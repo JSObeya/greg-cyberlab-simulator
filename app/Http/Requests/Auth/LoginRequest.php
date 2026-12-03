@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Services\AuditService;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -12,17 +13,12 @@ use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -34,8 +30,6 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
-     *
      * @throws ValidationException
      */
     public function authenticate(): void
@@ -44,6 +38,7 @@ class LoginRequest extends FormRequest
 
         if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
+            AuditService::record('auth.login_failed', null, null, ['email' => $this->input('email')]);
 
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
@@ -51,20 +46,29 @@ class LoginRequest extends FormRequest
         }
 
         $user = Auth::user();
-        if ($user && ! $user->is_active) {
+        if ($user !== null && ! $user->isActive()) {
+            $status = $user->status;
             Auth::logout();
+            AuditService::record('auth.login_blocked_inactive', 'User', $user->id, ['status' => $status], $user->id);
+
+            $message = $status === 'pending'
+                ? 'Your account registration is pending Administrator approval before activation.'
+                : 'Your account is currently suspended. Contact Greg & Co. ICT Hub Training Administration.';
 
             throw ValidationException::withMessages([
-                'email' => 'Your account registration is currently pending Administrator approval. You will gain access once an administrator activates your account.',
+                'email' => $message,
             ]);
+        }
+
+        if ($user !== null) {
+            $user->forceFill(['last_login_at' => now()])->save();
+            AuditService::record('auth.login_success', 'User', $user->id, ['role' => $user->roleSlug()], $user->id);
         }
 
         RateLimiter::clear($this->throttleKey());
     }
 
     /**
-     * Ensure the login request is not rate limited.
-     *
      * @throws ValidationException
      */
     public function ensureIsNotRateLimited(): void
@@ -85,9 +89,6 @@ class LoginRequest extends FormRequest
         ]);
     }
 
-    /**
-     * Get the rate limiting throttle key for the request.
-     */
     public function throttleKey(): string
     {
         return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
