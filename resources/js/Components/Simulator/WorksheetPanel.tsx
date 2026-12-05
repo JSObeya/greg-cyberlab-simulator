@@ -13,7 +13,10 @@ import {
     X,
     Award,
     MessageSquare,
+    PanelRightClose,
 } from 'lucide-react';
+
+export type WorksheetSizeMode = 'off' | 'small' | 'medium' | 'large' | 'full';
 
 interface ResponseDraft {
     worksheet_question_id: number;
@@ -34,6 +37,9 @@ interface Props {
     onSaveWorksheet: () => void;
     savingWorksheet: boolean;
     readOnly?: boolean;
+    widthClass?: string;
+    worksheetSize?: WorksheetSizeMode;
+    onChangeWorksheetSize?: (size: WorksheetSizeMode) => void;
 }
 
 function EvidenceDropZone({
@@ -135,6 +141,9 @@ export default function WorksheetPanel({
     onSaveWorksheet,
     savingWorksheet,
     readOnly = false,
+    widthClass = 'w-[370px] xl:w-[430px] shrink-0',
+    worksheetSize,
+    onChangeWorksheetSize,
 }: Props) {
     const [tab, setTab] = useState<'brief' | 'worksheet' | 'rubric'>('brief');
     const [revealedHints, setRevealedHints] = useState(0);
@@ -143,7 +152,7 @@ export default function WorksheetPanel({
     const allowHints = learningMode !== 'assessment';
 
     return (
-        <aside className="w-[370px] xl:w-[430px] shrink-0 border-l border-slate-800 bg-slate-950 flex flex-col h-full overflow-hidden">
+        <aside className={`${widthClass} border-l border-slate-800 bg-slate-950 flex flex-col h-full overflow-hidden transition-all duration-150`}>
             {/* Sub-Tabs */}
             <div className="p-2 border-b border-slate-800 bg-slate-900/80 flex items-center justify-between gap-1">
                 <div className="flex items-center gap-1">
@@ -171,6 +180,37 @@ export default function WorksheetPanel({
                 </div>
 
                 <div className="flex items-center gap-1">
+                    {onChangeWorksheetSize && (
+                        <div className="flex items-center rounded-md bg-slate-950 border border-slate-800 p-0.5 text-[10px] font-bold mr-1" title="Resize Worksheet Area">
+                            {([
+                                ['small', 'S'],
+                                ['medium', 'M'],
+                                ['large', 'L'],
+                                ['full', 'Full'],
+                            ] as const).map(([mode, lbl]) => (
+                                <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() => onChangeWorksheetSize(mode)}
+                                    className={`px-1.5 py-0.5 rounded transition ${
+                                        worksheetSize === mode
+                                            ? 'bg-cyan-600 text-white'
+                                            : 'text-slate-400 hover:text-white'
+                                    }`}
+                                >
+                                    {lbl}
+                                </button>
+                            ))}
+                            <button
+                                type="button"
+                                onClick={() => onChangeWorksheetSize('off')}
+                                title="Hide Worksheet Panel"
+                                className="p-0.5 ml-0.5 rounded text-slate-400 hover:text-amber-300"
+                            >
+                                <PanelRightClose className="w-3 h-3" />
+                            </button>
+                        </div>
+                    )}
                     <button
                         type="button"
                         onClick={() => window.print()}

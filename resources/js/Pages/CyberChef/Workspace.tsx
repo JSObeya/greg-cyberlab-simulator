@@ -11,7 +11,7 @@ import {
     useSensors,
 } from '@dnd-kit/core';
 import { AssessmentResultItem, EvidenceRecordItem, PageProps, WorksheetQuestionItem } from '@/types';
-import WorksheetPanel from '@/Components/Simulator/WorksheetPanel';
+import WorksheetPanel, { WorksheetSizeMode } from '@/Components/Simulator/WorksheetPanel';
 import OfficialCyberChefFrame, {
     CyberChefBuildInfo,
     OfficialCyberChefState,
@@ -257,6 +257,20 @@ export default function CyberChefWorkspace({
     const [workbenchMode, setWorkbenchMode] = useState<'official' | 'inspector'>(
         officialCyberChefInfo?.installed ? 'official' : 'inspector'
     );
+    const [worksheetSize, setWorksheetSize] = useState<WorksheetSizeMode>(() => {
+        try {
+            const saved = localStorage.getItem('greg_cc_ws_size') as WorksheetSizeMode | null;
+            return saved && ['off', 'small', 'medium', 'large', 'full'].includes(saved) ? saved : 'medium';
+        } catch {
+            return 'medium';
+        }
+    });
+    const updateWorksheetSize = (next: WorksheetSizeMode) => {
+        setWorksheetSize(next);
+        try {
+            localStorage.setItem('greg_cc_ws_size', next);
+        } catch {}
+    };
     const [officialLiveState, setOfficialLiveState] = useState<OfficialCyberChefState | null>(null);
     const [selectedDatasetKey, setSelectedDatasetKey] = useState<string>(initialDataset?.key || '');
     const [inputText, setInputText] = useState<string>(latestVersion?.input_snapshot ?? initialDataset?.content ?? '');
@@ -645,6 +659,28 @@ export default function CyberChefWorkspace({
                             </button>
                         </div>
 
+                        <div className="hidden lg:flex items-center rounded-lg bg-slate-900 border border-slate-800 p-0.5 text-[10px] font-bold" title="Resize Worksheet Area">
+                            <span className="text-slate-400 px-1.5">Worksheet:</span>
+                            {([
+                                ['off', 'Hide'],
+                                ['small', 'S'],
+                                ['medium', 'M'],
+                                ['large', 'L'],
+                                ['full', 'Full'],
+                            ] as const).map(([mode, lbl]) => (
+                                <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() => updateWorksheetSize(mode)}
+                                    className={`px-1.5 py-1 rounded transition ${
+                                        worksheetSize === mode ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                                    }`}
+                                >
+                                    {lbl}
+                                </button>
+                            ))}
+                        </div>
+
                         <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 font-mono text-xs text-cyan-300">
                             <Clock className="w-3.5 h-3.5" />
                             <span>{formatTime(remainingSec)}</span>
@@ -740,10 +776,12 @@ export default function CyberChefWorkspace({
                     </div>
                 )}
 
-                {/* 4-Pane Desktop CyberChef Workbench (Official GCHQ Embedded OR Step Inspector + Worksheet) */}
-                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+                {/* 4-Pane Desktop CyberChef Workbench (Official GCHQ Embedded OR Step Inspector + Resizable Worksheet) */}
+                <div className="flex-1 min-h-0 flex overflow-hidden">
+                    {worksheetSize !== 'full' && (
+                        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
                     {workbenchMode === 'official' ? (
-                        <section className="lg:col-span-9 border-r border-slate-800 bg-slate-950 flex flex-col min-h-0 overflow-hidden">
+                        <section className="flex-1 border-r border-slate-800 bg-slate-950 flex flex-col min-h-0 overflow-hidden">
                             <div className="p-2 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <span className="text-[11px] font-bold text-slate-300">Approved Dataset:</span>
@@ -873,7 +911,7 @@ export default function CyberChefWorkspace({
                             </div>
                         </section>
                     ) : (
-                        <>
+                        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-9 overflow-hidden">
                     {/* Pane 1: Operations Catalog (2 cols) */}
                     <aside className="lg:col-span-2 border-r border-slate-800 bg-slate-950 flex flex-col min-h-0">
                         <div className="p-2.5 border-b border-slate-800 space-y-2">
@@ -1244,11 +1282,13 @@ export default function CyberChefWorkspace({
                             </div>
                         </div>
                     </section>
-                        </>
+                        </div>
+                    )}
+                        </div>
                     )}
 
-                    {/* Pane 4: Practical Worksheet & Assessment Panel (3 cols) */}
-                    <aside className="lg:col-span-3 bg-slate-950 flex flex-col min-h-0 overflow-hidden">
+                    {/* Pane 4: Resizable Practical Worksheet & Assessment Panel */}
+                    {worksheetSize !== 'off' && (
                         <WorksheetPanel
                             sessionId={session.id}
                             labTitle={`${exercise.exercise_code}: ${laboratory.title}`}
@@ -1276,8 +1316,19 @@ export default function CyberChefWorkspace({
                             onSaveWorksheet={handleSaveWorksheet}
                             savingWorksheet={savingWorksheet}
                             readOnly={isLocked}
+                            widthClass={
+                                worksheetSize === 'small'
+                                    ? 'w-[300px] xl:w-[330px] shrink-0'
+                                    : worksheetSize === 'large'
+                                    ? 'w-[540px] xl:w-[680px] max-w-[60vw] shrink-0'
+                                    : worksheetSize === 'full'
+                                    ? 'flex-1 w-full min-w-0'
+                                    : 'w-[380px] xl:w-[440px] shrink-0'
+                            }
+                            worksheetSize={worksheetSize}
+                            onChangeWorksheetSize={updateWorksheetSize}
                         />
-                    </aside>
+                    )}
                 </div>
             </div>
 

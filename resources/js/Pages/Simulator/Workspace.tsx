@@ -28,7 +28,7 @@ import {
 import CyberNode from '@/Components/Simulator/CyberNode';
 import ComponentLibraryPanel from '@/Components/Simulator/ComponentLibraryPanel';
 import NodePropertiesModal from '@/Components/Simulator/NodePropertiesModal';
-import WorksheetPanel from '@/Components/Simulator/WorksheetPanel';
+import WorksheetPanel, { WorksheetSizeMode } from '@/Components/Simulator/WorksheetPanel';
 import BottomToolDock from '@/Components/Simulator/BottomToolDock';
 import {
     Save,
@@ -44,6 +44,9 @@ import {
     AlertTriangle,
     X,
     FileDown,
+    PanelLeft,
+    PanelBottom,
+    FileSpreadsheet,
 } from 'lucide-react';
 
 type WorkspaceProps = {
@@ -108,6 +111,32 @@ function WorkspaceInner({
     const [toast, setToast] = useState<{ type: 'ok' | 'warn'; msg: string } | null>(null);
     const [savingState, setSavingState] = useState(false);
     const [savingWorksheet, setSavingWorksheet] = useState(false);
+    const [showLibrary, setShowLibrary] = useState<boolean>(true);
+    const [showToolDock, setShowToolDock] = useState<boolean>(true);
+    const [worksheetSize, setWorksheetSize] = useState<WorksheetSizeMode>(() => {
+        try {
+            const saved = localStorage.getItem('greg_sim_ws_size') as WorksheetSizeMode | null;
+            return saved && ['off', 'small', 'medium', 'large', 'full'].includes(saved) ? saved : 'medium';
+        } catch {
+            return 'medium';
+        }
+    });
+
+    const updateWorksheetSize = (next: WorksheetSizeMode) => {
+        setWorksheetSize(next);
+        try {
+            localStorage.setItem('greg_sim_ws_size', next);
+        } catch {}
+    };
+
+    const worksheetWidthClass =
+        worksheetSize === 'small'
+            ? 'w-[300px] xl:w-[330px] shrink-0'
+            : worksheetSize === 'large'
+            ? 'w-[540px] xl:w-[680px] max-w-[60vw] shrink-0'
+            : worksheetSize === 'full'
+            ? 'flex-1 w-full min-w-0'
+            : 'w-[370px] xl:w-[430px] shrink-0';
 
     // Timer
     const [elapsed, setElapsed] = useState<number>(session.elapsed_seconds || 0);
@@ -465,6 +494,57 @@ function WorkspaceInner({
                             </>
                         )}
 
+                        {/* Collapsible Panel & Worksheet Size Controls */}
+                        <div className="hidden md:flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[10px] font-bold">
+                            <button
+                                type="button"
+                                onClick={() => setShowLibrary((v) => !v)}
+                                className={`px-2 py-1 rounded flex items-center gap-1 transition ${
+                                    showLibrary && worksheetSize !== 'full'
+                                        ? 'bg-slate-800 text-cyan-300'
+                                        : 'text-slate-400 hover:text-white'
+                                }`}
+                                title="Toggle Left Component Library"
+                            >
+                                <PanelLeft className="w-3 h-3" /> Library
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowToolDock((v) => !v)}
+                                className={`px-2 py-1 rounded flex items-center gap-1 transition ${
+                                    showToolDock ? 'bg-slate-800 text-cyan-300' : 'text-slate-400 hover:text-white'
+                                }`}
+                                title="Toggle Bottom Tool Dock"
+                            >
+                                <PanelBottom className="w-3 h-3" /> Tools
+                            </button>
+                            <span className="text-slate-700 px-0.5">|</span>
+                            <span className="text-slate-400 flex items-center gap-1 pl-0.5">
+                                <FileSpreadsheet className="w-3 h-3 text-teal-400" />
+                            </span>
+                            {([
+                                ['off', 'Hide'],
+                                ['small', 'S'],
+                                ['medium', 'M'],
+                                ['large', 'L'],
+                                ['full', 'Full'],
+                            ] as const).map(([mode, lbl]) => (
+                                <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() => updateWorksheetSize(mode)}
+                                    className={`px-1.5 py-1 rounded transition ${
+                                        worksheetSize === mode
+                                            ? 'bg-cyan-600 text-white'
+                                            : 'text-slate-400 hover:text-white'
+                                    }`}
+                                    title={`Worksheet size: ${lbl}`}
+                                >
+                                    {lbl}
+                                </button>
+                            ))}
+                        </div>
+
                         <button
                             type="button"
                             onClick={() => router.post(route('cyberchef.handoff'), { source_lab_code: laboratory.lab_code })}
@@ -505,114 +585,138 @@ function WorkspaceInner({
 
                 {/* Middle 3 Columns: Left Library + Center Canvas + Right Worksheet */}
                 <div className="flex-1 flex min-h-0 overflow-hidden">
-                    {/* ZONE B: Left Component Library */}
-                    <ComponentLibraryPanel
-                        components={componentsCatalog}
-                        activeCableType={activeCableType}
-                        onSelectCableType={setActiveCableType}
-                        onAddComponent={(comp) =>
-                            addComponentAtPosition(comp, {
-                                x: 220 + Math.round(Math.random() * 180),
-                                y: 120 + Math.round(Math.random() * 120),
-                            })
-                        }
-                        readOnly={readOnly}
-                    />
+                    {/* ZONE B: Left Component Library (Collapsible) */}
+                    {showLibrary && worksheetSize !== 'full' && (
+                        <ComponentLibraryPanel
+                            components={componentsCatalog}
+                            activeCableType={activeCableType}
+                            onSelectCableType={setActiveCableType}
+                            onAddComponent={(comp) =>
+                                addComponentAtPosition(comp, {
+                                    x: 220 + Math.round(Math.random() * 180),
+                                    y: 120 + Math.round(Math.random() * 120),
+                                })
+                            }
+                            readOnly={readOnly}
+                        />
+                    )}
 
                     {/* ZONE C: Central Interactive Workspace Canvas */}
-                    <main
-                        className="flex-1 relative bg-slate-950 flex flex-col min-w-0"
-                        onDragOver={(e) => {
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = 'move';
-                        }}
-                        onDrop={onCanvasDrop}
-                    >
-                        {/* Canvas Floating Toolbar */}
-                        <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
-                            <button type="button" onClick={handleUndo} disabled={readOnly} className="px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 flex items-center gap-1">
-                                <Undo2 className="w-3.5 h-3.5" /> Undo
-                            </button>
-                            <button type="button" onClick={handleRedo} disabled={readOnly} className="px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 flex items-center gap-1">
-                                <Redo2 className="w-3.5 h-3.5" /> Redo
-                            </button>
-                            {!readOnly && (
-                                <button
-                                    type="button"
-                                    onClick={() => persistWorkspace(nodes, edges, firewallRules, true, `${laboratory.lab_code} Topology Snapshot`)}
-                                    className="px-2.5 py-1 rounded-lg bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-600/50 text-[11px] font-bold text-emerald-300 flex items-center gap-1"
-                                >
-                                    <Camera className="w-3.5 h-3.5" /> Snapshot Topology
-                                </button>
-                            )}
-                            <span className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-[10px] font-mono text-slate-400">
-                                {nodes.length} nodes • {edges.length} links • {topoEval?.reachable_ips?.length ?? 0} reachable IPs
-                            </span>
-                        </div>
-
-                        {/* Live Validation / Feedback Toast */}
-                        {toast && (
-                            <div
-                                className={`absolute top-3 right-3 z-30 max-w-sm px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-xl flex items-center gap-2 ${
-                                    toast.type === 'ok'
-                                        ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200'
-                                        : 'bg-amber-950/95 border-amber-500/50 text-amber-200'
-                                }`}
-                            >
-                                {toast.type === 'ok' ? <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />}
-                                <span>{toast.msg}</span>
-                            </div>
-                        )}
-
-                        <ReactFlow
-                            nodes={nodes}
-                            edges={edges}
-                            nodeTypes={nodeTypes}
-                            onNodesChange={onNodesChange}
-                            onEdgesChange={onEdgesChange}
-                            onConnect={onConnect}
-                            onNodeDoubleClick={(_, node) => setEditingNode(node)}
-                            onNodeDragStop={() => persistWorkspace(nodes, edges, firewallRules)}
-                            fitView
-                            className="bg-slate-950"
+                    {worksheetSize !== 'full' && (
+                        <main
+                            className="flex-1 relative bg-slate-950 flex flex-col min-w-0"
+                            onDragOver={(e) => {
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                            }}
+                            onDrop={onCanvasDrop}
                         >
-                            <Background color="#1e293b" gap={22} />
-                            <Controls className="!bg-slate-900 !border-slate-700 !text-slate-200" />
-                            <MiniMap nodeColor="#0891b2" maskColor="rgba(2,6,23,0.75)" className="!bg-slate-900 !border-slate-800" />
-                        </ReactFlow>
-                    </main>
+                            {/* Canvas Floating Toolbar */}
+                            <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5">
+                                <button type="button" onClick={handleUndo} disabled={readOnly} className="px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 flex items-center gap-1">
+                                    <Undo2 className="w-3.5 h-3.5" /> Undo
+                                </button>
+                                <button type="button" onClick={handleRedo} disabled={readOnly} className="px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 flex items-center gap-1">
+                                    <Redo2 className="w-3.5 h-3.5" /> Redo
+                                </button>
+                                {!readOnly && (
+                                    <button
+                                        type="button"
+                                        onClick={() => persistWorkspace(nodes, edges, firewallRules, true, `${laboratory.lab_code} Topology Snapshot`)}
+                                        className="px-2.5 py-1 rounded-lg bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-600/50 text-[11px] font-bold text-emerald-300 flex items-center gap-1"
+                                    >
+                                        <Camera className="w-3.5 h-3.5" /> Snapshot Topology
+                                    </button>
+                                )}
+                                <span className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-[10px] font-mono text-slate-400">
+                                    {nodes.length} nodes • {edges.length} links • {topoEval?.reachable_ips?.length ?? 0} reachable IPs
+                                </span>
+                            </div>
 
-                    {/* ZONE D: Right Interactive Worksheet Panel */}
-                    <WorksheetPanel
-                        sessionId={session.id}
-                        labTitle={laboratory.title}
-                        learningMode={session.learning_mode}
-                        scenario={scenario}
-                        questions={questions}
-                        drafts={drafts}
-                        evidenceRecords={evidenceRecords}
-                        assessmentResult={assessmentResult}
-                        onUpdateDraft={handleUpdateDraft}
-                        onSaveWorksheet={handleSaveWorksheet}
-                        savingWorksheet={savingWorksheet}
-                        readOnly={readOnly}
-                    />
+                            {/* Live Validation / Feedback Toast */}
+                            {toast && (
+                                <div
+                                    className={`absolute top-3 right-3 z-30 max-w-sm px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-xl flex items-center gap-2 ${
+                                        toast.type === 'ok'
+                                            ? 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200'
+                                            : 'bg-amber-950/95 border-amber-500/50 text-amber-200'
+                                    }`}
+                                >
+                                    {toast.type === 'ok' ? <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />}
+                                    <span>{toast.msg}</span>
+                                </div>
+                            )}
+
+                            <ReactFlow
+                                nodes={nodes}
+                                edges={edges}
+                                nodeTypes={nodeTypes}
+                                onNodesChange={onNodesChange}
+                                onEdgesChange={onEdgesChange}
+                                onConnect={onConnect}
+                                onNodeDoubleClick={(_, node) => setEditingNode(node)}
+                                onNodeDragStop={() => persistWorkspace(nodes, edges, firewallRules)}
+                                fitView
+                                className="bg-slate-950"
+                            >
+                                <Background color="#1e293b" gap={22} />
+                                <Controls className="!bg-slate-900 !border-slate-700 !text-slate-200" />
+                                <MiniMap nodeColor="#0891b2" maskColor="rgba(2,6,23,0.75)" className="!bg-slate-900 !border-slate-800" />
+                            </ReactFlow>
+                        </main>
+                    )}
+
+                    {/* ZONE D: Right Interactive Worksheet Panel (Resizable: Off / Small / Medium / Large / Full) */}
+                    {worksheetSize !== 'off' && (
+                        <WorksheetPanel
+                            sessionId={session.id}
+                            labTitle={laboratory.title}
+                            learningMode={session.learning_mode}
+                            scenario={scenario}
+                            questions={questions}
+                            drafts={drafts}
+                            evidenceRecords={evidenceRecords}
+                            assessmentResult={assessmentResult}
+                            onUpdateDraft={handleUpdateDraft}
+                            onSaveWorksheet={handleSaveWorksheet}
+                            savingWorksheet={savingWorksheet}
+                            readOnly={readOnly}
+                            widthClass={worksheetWidthClass}
+                            worksheetSize={worksheetSize}
+                            onChangeWorksheetSize={updateWorksheetSize}
+                        />
+                    )}
                 </div>
 
-                {/* ZONE E: Bottom Interactive Tool Panel */}
-                <BottomToolDock
-                    sessionId={session.id}
-                    scenarioData={scenario?.simulated_data_json || {}}
-                    simulationFlags={simFlags}
-                    firewallRules={firewallRules}
-                    commandHistory={session.command_histories || []}
-                    evidenceRecords={evidenceRecords}
-                    onExecuteCommand={handleExecuteCommand}
-                    onRunTool={handleRunTool}
-                    onUpdateFirewallRules={handleUpdateFirewallRules}
-                    onCaptureEvidence={handleCaptureEvidence}
-                    readOnly={readOnly}
-                />
+                {/* ZONE E: Bottom Interactive Tool Panel (Collapsible) */}
+                {showToolDock ? (
+                    <BottomToolDock
+                        sessionId={session.id}
+                        scenarioData={scenario?.simulated_data_json || {}}
+                        simulationFlags={simFlags}
+                        firewallRules={firewallRules}
+                        commandHistory={session.command_histories || []}
+                        evidenceRecords={evidenceRecords}
+                        onExecuteCommand={handleExecuteCommand}
+                        onRunTool={handleRunTool}
+                        onUpdateFirewallRules={handleUpdateFirewallRules}
+                        onCaptureEvidence={handleCaptureEvidence}
+                        readOnly={readOnly}
+                    />
+                ) : (
+                    <div className="h-9 shrink-0 border-t border-slate-800 bg-slate-900 px-4 flex items-center justify-between text-xs">
+                        <span className="text-slate-400 font-semibold">
+                            Bottom Tool Dock collapsed ({evidenceRecords.length} evidence card{evidenceRecords.length === 1 ? '' : 's'} captured)
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setShowToolDock(true)}
+                            className="px-2.5 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold flex items-center gap-1"
+                        >
+                            <PanelBottom className="w-3.5 h-3.5" /> Restore Tool Dock
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Double-click Properties Modal */}
