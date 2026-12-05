@@ -14,8 +14,11 @@ class CyberChefAssessmentService
 {
     public function __construct(
         public CyberChefEngine $engine,
-        public AssessmentEngine $assessmentEngine
-    ) {}
+        public AssessmentEngine $assessmentEngine,
+        public ?CyberChefRecipeNormalizer $normalizer = null
+    ) {
+        $this->normalizer ??= new CyberChefRecipeNormalizer;
+    }
 
     /**
      * Deterministically evaluate a submitted CyberChef exercise session against the
@@ -28,7 +31,7 @@ class CyberChefAssessmentService
     public function evaluateSession(LabSession $session, bool $finalize = true): AssessmentResult
     {
         $session->loadMissing([
-            'laboratory.cyberChefExercise',
+            'laboratory.cyberChefExercise.operationPolicy',
             'cohort',
             'labVersion.worksheetTemplate.questions',
             'worksheetResponses.question',
@@ -41,7 +44,10 @@ class CyberChefAssessmentService
         $rubric = $exercise->normalizedRubric();
         $expected = $exercise->expected_outputs_json ?? [];
         $requiredOps = $exercise->required_operations_json ?? [];
+        $alternativeRecipes = (array) ($exercise->acceptable_alternative_recipes_json ?? []);
         $approvedDatasets = collect($exercise->approved_datasets_json ?? [])->keyBy('key');
+        $policy = $exercise->operationPolicy;
+        $permittedOps = $exercise->permitted_operations_json;
 
         // Latest submitted recipe version (or latest saved version on submission)
         $latestVersion = $session->cyberChefRecipeVersions->first();
@@ -51,10 +57,10 @@ class CyberChefAssessmentService
 
         $allEvidence = $session->evidenceRecords;
         $submittedRecipe = is_array($latestVersion?->recipe_json) ? $latestVersion->recipe_json : [];
-        $enabledSteps = array_values(array_filter(
-            $submittedRecipe,
-            fn (array $s): bool => (bool) ($s['enabled'] ?? true) && ! empty($s['op'])
-        ));
+        $normLatest = $this->normalizer->normalize($submittedRecipe, $policy, $permittedOps);
+        $enabledSteps = $normLatest['steps'];
+        $blockedOpsUsed = $normLatest['blocked_ops'];
+        $sensitiveWarnings = $this->normalizer->detectSensitiveInputCategories((string) ($latestVersion?->input_snapshot ?? ''));
 
         // Collect all recipes + datasets from both latest submitted state and captured evidence cards
         $candidateRuns = [];
@@ -68,10 +74,11 @@ class CyberChefAssessmentService
         }
         foreach ($allEvidence as $ev) {
             $payload = $ev->payload_json ?? [];
-            $evRecipe = is_array($payload['recipe'] ?? null) ? array_values(array_filter(
-                $payload['recipe'],
-                fn (array $s): bool => (bool) ($s['enabled'] ?? true) && ! empty($s['op'])
-            )) : [];
+            $normEv = is_array($payload['recipe'] ?? null)
+                ? $this->normalizer->normalize($payload['recipe'], $policy, $permittedOps)
+                : ['steps' => [], 'blocked_ops' => [], 'policy_violations' => []];
+            $blockedOpsUsed = array_values(array_unique(array_merge($blockedOpsUsed, $normEv['blocked_ops'])));
+            $evRecipe = $normEv['steps'];
             if ($evRecipe !== []) {
                 $dsKey = $payload['input_dataset_key'] ?? null;
                 $candidateRuns[] = [
@@ -83,6 +90,9 @@ class CyberChefAssessmentService
             }
         }
 
+        // Check if any candidate run matches an instructor-approved alternative recipe
+        $matchedAlternative = $this->matchesAlternativeRecipe($alternativeRecipes, $candidateRuns);
+
         // 1. Correct Input Identification (default 10 marks)
         $inputMax = $rubric['input_identification']['max_marks'];
         [$inputScore, $inputNote] = $this->scoreInputIdentification(
@@ -92,14 +102,22 @@ class CyberChefAssessmentService
             $session->cyberChefRecipeVersions->all(),
             $inputMax
         );
+        if ($sensitiveWarnings !== []) {
+            $inputScore = max(0.0, round($inputScore * 0.5, 2));
+            $inputNote .= ' Safe-handling deduction: sensitive pattern category detected ('.implode(', ', $sensitiveWarnings).'); use approved training data only.';
+        }
 
         // 2. Operation Selection (default 20 marks)
         $opMax = $rubric['operation_selection']['max_marks'];
-        [$opScore, $opNote] = $this->scoreOperationSelection($requiredOps, $candidateRuns, $opMax);
+        [$opScore, $opNote] = $this->scoreOperationSelection($requiredOps, $candidateRuns, $opMax, $matchedAlternative);
+        if ($blockedOpsUsed !== []) {
+            $opScore = 0.0;
+            $opNote = 'Blocked network/prohibited operation(s) detected: '.implode(', ', $blockedOpsUsed).'.';
+        }
 
         // 3. Recipe Construction & Parameters (default 25 marks)
         $recipeMax = $rubric['recipe_construction']['max_marks'];
-        [$recipeScore, $recipeNote] = $this->scoreRecipeConstruction($expected, $requiredOps, $candidateRuns, $recipeMax);
+        [$recipeScore, $recipeNote] = $this->scoreRecipeConstruction($expected, $requiredOps, $candidateRuns, $recipeMax, $matchedAlternative);
 
         // 4. Output Accuracy (default 25 marks — server-side deterministic re-execution!)
         $outputMax = $rubric['output_accuracy']['max_marks'];
@@ -265,10 +283,14 @@ class CyberChefAssessmentService
      * @param  array<int, array<string, mixed>>  $candidateRuns
      * @return array{0: float, 1: string}
      */
-    private function scoreOperationSelection(array $requiredOps, array $candidateRuns, float $max): array
+    private function scoreOperationSelection(array $requiredOps, array $candidateRuns, float $max, bool $matchedAlternative = false): array
     {
         if ($candidateRuns === [] || $requiredOps === []) {
             return [0.0, 'No valid recipe operations submitted.'];
+        }
+
+        if ($matchedAlternative) {
+            return [round($max, 2), 'Verified instructor-approved alternative recipe operation set.'];
         }
 
         // Gather unique ops actually used across submitted recipe + captured evidence runs
@@ -307,7 +329,7 @@ class CyberChefAssessmentService
      * @param  array<int, array<string, mixed>>  $candidateRuns
      * @return array{0: float, 1: string}
      */
-    private function scoreRecipeConstruction(array $expected, array $requiredOps, array $candidateRuns, float $max): array
+    private function scoreRecipeConstruction(array $expected, array $requiredOps, array $candidateRuns, float $max, bool $matchedAlternative = false): array
     {
         if ($candidateRuns === []) {
             return [0.0, 'No recipe constructed.'];
@@ -316,7 +338,7 @@ class CyberChefAssessmentService
         $orderedSeq = (array) ($expected['required_order'] ?? []);
         $requiredParams = (array) ($expected['required_params'] ?? []);
 
-        $orderMatched = $orderedSeq === [];
+        $orderMatched = $orderedSeq === [] || $matchedAlternative;
         $paramChecksTotal = count($requiredParams);
         $paramChecksPassed = 0;
 
@@ -561,5 +583,37 @@ class CyberChefAssessmentService
         }
 
         return $i === $n;
+    }
+
+    /**
+     * Check if any submitted candidate run matches an instructor-configured acceptable alternative recipe.
+     *
+     * @param  array<int, mixed>  $alternativeRecipes
+     * @param  array<int, array<string, mixed>>  $candidateRuns
+     */
+    private function matchesAlternativeRecipe(array $alternativeRecipes, array $candidateRuns): bool
+    {
+        if ($alternativeRecipes === [] || $candidateRuns === []) {
+            return false;
+        }
+
+        foreach ($alternativeRecipes as $alt) {
+            if (! is_array($alt) || $alt === []) {
+                continue;
+            }
+            $normAlt = $this->normalizer->normalize($alt);
+            $altOps = array_map(fn (array $s): string => (string) $s['op'], $normAlt['steps']);
+            if ($altOps === []) {
+                continue;
+            }
+            foreach ($candidateRuns as $run) {
+                $runOps = array_map(fn (array $s): string => (string) ($s['op'] ?? ''), $run['recipe']);
+                if ($runOps === $altOps) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

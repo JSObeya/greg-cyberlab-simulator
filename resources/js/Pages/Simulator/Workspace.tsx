@@ -467,6 +467,15 @@ function WorkspaceInner({
 
                         <button
                             type="button"
+                            onClick={() => router.post(route('cyberchef.handoff'), { source_lab_code: laboratory.lab_code })}
+                            className="px-2.5 py-1.5 rounded-lg bg-teal-900/50 hover:bg-teal-800/70 border border-teal-500/40 text-teal-200 text-xs font-bold hidden sm:inline-flex items-center gap-1"
+                            title="Launch Official GCHQ CyberChef with approved dataset for this lab (no sensitive data in URL)"
+                        >
+                            CyberChef Lab
+                        </button>
+
+                        <button
+                            type="button"
                             onClick={() => setShowHelpModal(true)}
                             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
                             title="Workspace Help"

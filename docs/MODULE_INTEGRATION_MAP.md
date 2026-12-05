@@ -89,7 +89,8 @@ flowchart TB
 Duplicate top-level links were consolidated during Capstone Integration into a clean, single-row grouped dropdown bar with matching responsive mobile drawer and role-based filtering:
 
 - **Dashboard** (`dashboard`)
-- **Cybersecurity LMS** *(16 role-filtered items including Practical Laboratories & CyberChef Exercises)*
+- **Cybersecurity LMS** *(16 role-filtered items including Practical Laboratories)*
+- **CyberChef Laboratory** *(13 role-filtered items: Dashboard, Official GCHQ CyberChef v10.19.4 Free Workspace, Guided Practical Exercises, Recipe Library, My Saved Recipes, Data Encoding & Decoding, Cryptography & Hashing, Digital Forensics, Threat Intelligence Analysis, CyberChef Assessments, Worksheets, Results, and staff-only Instructor Management)*
 - **Examination Centre** *(18 role-filtered items)*
 - **Virtual SOC** *(13 role-filtered items)*
 - **Cybersecurity Challenges** *(4 role-filtered items)*

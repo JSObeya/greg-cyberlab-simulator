@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\LearningMode;
+use App\Http\Controllers\CyberChef\CyberChefLaboratoryController;
 use App\Models\AssessmentCriterion;
 use App\Models\Cohort;
 use App\Models\CyberChefExercise;
@@ -16,6 +17,7 @@ use App\Models\WorksheetQuestion;
 use App\Services\AuditService;
 use App\Services\CyberChef\CyberChefAssessmentService;
 use App\Services\CyberChef\CyberChefEngine;
+use App\Services\CyberChef\CyberChefRecipeNormalizer;
 use App\Services\CyberChef\CyberChefSampleGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,8 +32,11 @@ class CyberChefLabController extends Controller
     public function __construct(
         public CyberChefEngine $engine,
         public CyberChefAssessmentService $assessmentService,
-        public CyberChefSampleGenerator $sampleGenerator
-    ) {}
+        public CyberChefSampleGenerator $sampleGenerator,
+        public ?CyberChefRecipeNormalizer $normalizer = null
+    ) {
+        $this->normalizer ??= new CyberChefRecipeNormalizer;
+    }
 
     public function index(Request $request): Response
     {
@@ -181,7 +186,7 @@ class CyberChefLabController extends Controller
         $this->sampleGenerator->ensureSamplesExist();
 
         $session->load([
-            'laboratory.cyberChefExercise',
+            'laboratory.cyberChefExercise.operationPolicy',
             'laboratory.course',
             'trainee.user:id,name,email',
             'labVersion.scenario',
@@ -240,6 +245,7 @@ class CyberChefLabController extends Controller
                 'exercise_code' => $exercise->exercise_code,
                 'category' => $exercise->category,
                 'required_operations' => $exercise->required_operations_json ?? [],
+                'permitted_operations' => $exercise->permitted_operations_json ?? null,
                 'recommended_operations' => $exercise->recommended_operations_json ?? [],
                 'approved_datasets' => $exercise->approved_datasets_json ?? [],
                 'artifacts' => $exercise->artifacts_json ?? [],
@@ -247,7 +253,9 @@ class CyberChefLabController extends Controller
                 'rubric_rationale' => $exercise->rubric_config_json['rationale'] ?? null,
                 'rubric' => $exercise->normalizedRubric(),
                 'allow_custom_input' => $exercise->allow_custom_input,
+                'operation_policy' => $exercise->operationPolicy,
             ],
+            'officialCyberChefInfo' => CyberChefLaboratoryController::officialBuildMetadata(),
             // Strictly hidden from trainees — only exposed to Instructors / Admins
             'instructorReferenceSolution' => $isStaff ? $exercise->instructor_reference_solution_json : null,
             'canManageRubric' => $isStaff,
@@ -282,22 +290,33 @@ class CyberChefLabController extends Controller
             'input_text' => ['nullable', 'string', 'max:200000'],
             'input_encoding' => ['nullable', 'in:utf8,base64,hex'],
             'recipe' => ['required', 'array', 'max:25'],
-            'recipe.*.op' => ['required', 'string', 'max:60'],
+            'recipe.*.op' => ['required', 'string', 'max:80'],
             'recipe.*.enabled' => ['nullable', 'boolean'],
+            'recipe.*.disabled' => ['nullable', 'boolean'],
             'recipe.*.params' => ['nullable', 'array'],
+            'recipe.*.args' => ['nullable', 'array'],
             'save_version' => ['nullable', 'boolean'],
             'label' => ['nullable', 'string', 'max:120'],
         ]);
 
         $exercise = $session->laboratory->cyberChefExercise;
+        $norm = $this->normalizer->normalize($validated['recipe'], $exercise?->operationPolicy, $exercise?->permitted_operations_json);
+        if ($norm['blocked_ops'] !== []) {
+            return response()->json([
+                'message' => 'Network-enabled CyberChef operations are strictly prohibited: '.implode(', ', $norm['blocked_ops']),
+                'blocked_ops' => $norm['blocked_ops'],
+            ], 422);
+        }
+
         $datasetMap = collect($exercise?->approved_datasets_json ?? [])->keyBy('key');
         $datasetKey = $validated['input_dataset_key'] ?? null;
         $selectedDataset = $datasetKey !== null ? $datasetMap->get($datasetKey) : null;
 
         $inputText = (string) ($validated['input_text'] ?? ($selectedDataset['content'] ?? ''));
         $inputEncoding = (string) ($validated['input_encoding'] ?? ($selectedDataset['encoding'] ?? 'utf8'));
+        $sensitiveWarnings = $this->normalizer->detectSensitiveInputCategories($inputText);
 
-        $exec = $this->engine->execute($inputText, $validated['recipe'], $inputEncoding);
+        $exec = $this->engine->execute($inputText, $norm['steps'], $inputEncoding);
 
         $savedVersion = null;
         if ($validated['save_version'] ?? true) {
@@ -327,6 +346,7 @@ class CyberChefLabController extends Controller
                 'output_sha256' => $exec['output_sha256'],
                 'steps' => $exec['steps'],
                 'errors' => $exec['errors'],
+                'sensitive_warnings' => $sensitiveWarnings,
             ],
             'version' => $savedVersion,
         ]);
@@ -345,12 +365,21 @@ class CyberChefLabController extends Controller
             'input_text' => ['nullable', 'string', 'max:200000'],
             'input_encoding' => ['nullable', 'in:utf8,base64,hex'],
             'recipe' => ['required', 'array', 'min:1', 'max:25'],
-            'recipe.*.op' => ['required', 'string', 'max:60'],
+            'recipe.*.op' => ['required', 'string', 'max:80'],
             'recipe.*.enabled' => ['nullable', 'boolean'],
+            'recipe.*.disabled' => ['nullable', 'boolean'],
             'recipe.*.params' => ['nullable', 'array'],
+            'recipe.*.args' => ['nullable', 'array'],
         ]);
 
         $exercise = $session->laboratory->cyberChefExercise;
+        $norm = $this->normalizer->normalize($validated['recipe'], $exercise?->operationPolicy, $exercise?->permitted_operations_json);
+        if ($norm['blocked_ops'] !== []) {
+            return response()->json([
+                'message' => 'Network-enabled CyberChef operations cannot be captured as evidence: '.implode(', ', $norm['blocked_ops']),
+            ], 422);
+        }
+
         $datasetMap = collect($exercise?->approved_datasets_json ?? [])->keyBy('key');
         $datasetKey = $validated['input_dataset_key'] ?? null;
         $selectedDataset = $datasetKey !== null ? $datasetMap->get($datasetKey) : null;
@@ -359,11 +388,11 @@ class CyberChefLabController extends Controller
         $inputEncoding = (string) ($validated['input_encoding'] ?? ($selectedDataset['encoding'] ?? 'utf8'));
 
         // Re-execute server-side so captured evidence output is 100% authentic
-        $exec = $this->engine->execute($inputText, $validated['recipe'], $inputEncoding);
+        $exec = $this->engine->execute($inputText, $norm['steps'], $inputEncoding);
 
         $opsSummary = implode(' -> ', array_map(
-            fn (array $s): string => (string) ($s['op'] ?? ''),
-            array_filter($validated['recipe'], fn (array $s): bool => (bool) ($s['enabled'] ?? true))
+            fn (array $s): string => (string) ($s['gchq_op'] ?? $s['op'] ?? ''),
+            $norm['steps']
         ));
 
         $uid = 'CC-EV-'.strtoupper(Str::random(6));

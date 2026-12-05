@@ -63,6 +63,7 @@ class DatabaseSeeder extends Seeder
             Lab49AiCybersecuritySeeder::class,
             Lab50GrcAuditComplianceSeeder::class,
             CyberChefCurriculumSeeder::class,
+            CyberChefMasterSeeder::class,
             LmsSeeder::class,
             ExamCentreSeeder::class,
             VirtualSocSeeder::class,

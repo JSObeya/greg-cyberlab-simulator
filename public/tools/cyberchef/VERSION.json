@@ -1,0 +1,18 @@
+{
+    "name": "GCHQ CyberChef",
+    "upstream_repository": "https://github.com/gchq/CyberChef",
+    "pinned_release_tag": "v10.19.4",
+    "upstream_artifact": "CyberChef_v10.19.4.zip",
+    "upstream_sha256": "3788b29ffb54f5784968fcf998286f0f75670be8a92e40eb683743ebaab97510",
+    "license": "Apache-2.0",
+    "copyright": "Crown Copyright 2016-2024",
+    "integrated_date": "2026-12-05",
+    "isolation_controls": [
+        "Local offline hosting under /tools/cyberchef/ (zero external CDN or gchq.github.io dependency)",
+        "Directory-level Apache .htaccess CSP restricting connect-src strictly to 'self' blob: data:",
+        "Runtime bridge shim (greg-bridge.js) blocking fetch/XHR/WebSocket/EventSource/sendBeacon outside /tools/cyberchef/",
+        "Network operations permanently blocked: HTTP Request, DNS over HTTPS, Show on Map, Resolve DNS",
+        "History/URL hash scrubber preventing sensitive inputs or assessment answers in URL strings",
+        "Strict same-origin validated postMessage bridge (GREG_CYBERCHEF_BRIDGE)"
+    ]
+}

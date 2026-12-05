@@ -12,6 +12,10 @@ import {
 } from '@dnd-kit/core';
 import { AssessmentResultItem, EvidenceRecordItem, PageProps, WorksheetQuestionItem } from '@/types';
 import WorksheetPanel from '@/Components/Simulator/WorksheetPanel';
+import OfficialCyberChefFrame, {
+    CyberChefBuildInfo,
+    OfficialCyberChefState,
+} from '@/Components/CyberChef/OfficialCyberChefFrame';
 import {
     ArrowLeft,
     ArrowUp,
@@ -190,6 +194,7 @@ export default function CyberChefWorkspace({
     session,
     laboratory,
     exercise,
+    officialCyberChefInfo,
     instructorReferenceSolution,
     operationCatalog = [],
     scenario,
@@ -208,6 +213,7 @@ export default function CyberChefWorkspace({
         exercise_code: string;
         category: string;
         required_operations: string[];
+        permitted_operations?: string[] | null;
         recommended_operations: string[];
         approved_datasets: ApprovedDataset[];
         artifacts: Array<{ key: string; filename: string; size_bytes: number }>;
@@ -215,7 +221,9 @@ export default function CyberChefWorkspace({
         rubric_rationale?: string | null;
         rubric: Record<string, { label: string; max_marks: number }>;
         allow_custom_input: boolean;
+        operation_policy?: any;
     };
+    officialCyberChefInfo?: CyberChefBuildInfo;
     instructorReferenceSolution: Record<string, any> | null;
     operationCatalog: OperationDef[];
     scenario: { brief_markdown: string; learning_objectives: string[]; hints: string[] };
@@ -246,6 +254,10 @@ export default function CyberChefWorkspace({
     }, [exercise.approved_datasets, latestVersion]);
 
     const [opSearch, setOpSearch] = useState('');
+    const [workbenchMode, setWorkbenchMode] = useState<'official' | 'inspector'>(
+        officialCyberChefInfo?.installed ? 'official' : 'inspector'
+    );
+    const [officialLiveState, setOfficialLiveState] = useState<OfficialCyberChefState | null>(null);
     const [selectedDatasetKey, setSelectedDatasetKey] = useState<string>(initialDataset?.key || '');
     const [inputText, setInputText] = useState<string>(latestVersion?.input_snapshot ?? initialDataset?.content ?? '');
     const [inputEncoding, setInputEncoding] = useState<'utf8' | 'base64' | 'hex'>(initialDataset?.encoding || 'utf8');
@@ -612,6 +624,27 @@ export default function CyberChefWorkspace({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                        <div className="hidden md:flex items-center rounded-lg bg-slate-900 border border-slate-800 p-0.5 text-[11px] font-bold">
+                            <button
+                                type="button"
+                                onClick={() => setWorkbenchMode('official')}
+                                className={`px-2 py-1 rounded-md transition ${
+                                    workbenchMode === 'official' ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                Official GCHQ
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setWorkbenchMode('inspector')}
+                                className={`px-2 py-1 rounded-md transition ${
+                                    workbenchMode === 'inspector' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                Step Inspector
+                            </button>
+                        </div>
+
                         <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 font-mono text-xs text-cyan-300">
                             <Clock className="w-3.5 h-3.5" />
                             <span>{formatTime(remainingSec)}</span>
@@ -707,8 +740,140 @@ export default function CyberChefWorkspace({
                     </div>
                 )}
 
-                {/* 4-Pane Desktop CyberChef Workbench */}
+                {/* 4-Pane Desktop CyberChef Workbench (Official GCHQ Embedded OR Step Inspector + Worksheet) */}
                 <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+                    {workbenchMode === 'official' ? (
+                        <section className="lg:col-span-9 border-r border-slate-800 bg-slate-950 flex flex-col min-h-0 overflow-hidden">
+                            <div className="p-2 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[11px] font-bold text-slate-300">Approved Dataset:</span>
+                                    <select
+                                        value={selectedDatasetKey}
+                                        onChange={(e) => {
+                                            const ds = exercise.approved_datasets.find((d) => d.key === e.target.value);
+                                            setSelectedDatasetKey(e.target.value);
+                                            if (ds) {
+                                                setInputText(ds.content);
+                                                setInputEncoding(ds.encoding);
+                                            }
+                                        }}
+                                        className="rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs px-2.5 py-1"
+                                    >
+                                        {exercise.approved_datasets.map((ds) => (
+                                            <option key={ds.key} value={ds.key}>
+                                                {ds.label} ({ds.encoding})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                {!isLocked && (
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                const liveRecipe = officialLiveState?.recipe || [];
+                                                if (liveRecipe.length === 0) {
+                                                    flashToast('error', 'Drag at least one operation into the GCHQ CyberChef Recipe pane first.');
+                                                    return;
+                                                }
+                                                try {
+                                                    const res = await axios.post(route('cyberchef.execute', session.id), {
+                                                        input_dataset_key: selectedDatasetKey || null,
+                                                        input_text: officialLiveState?.input ?? inputText,
+                                                        input_encoding: inputEncoding,
+                                                        recipe: liveRecipe,
+                                                        save_version: true,
+                                                        label: 'Official GCHQ Verified Snapshot',
+                                                    });
+                                                    if (res.data.version) {
+                                                        setRecipeVersions((prev) => [res.data.version, ...prev]);
+                                                    }
+                                                    setOutputText(res.data.execution?.output || '');
+                                                    setOutputSha256(res.data.execution?.output_sha256 || '');
+                                                    flashToast('success', 'Official GCHQ recipe independently verified & saved server-side.');
+                                                } catch (err: any) {
+                                                    flashToast('error', err?.response?.data?.message || 'Verification failed.');
+                                                }
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold"
+                                        >
+                                            Verify &amp; Sync Recipe
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                const liveRecipe = officialLiveState?.recipe || [];
+                                                if (liveRecipe.length === 0) {
+                                                    flashToast('error', 'Build a recipe in GCHQ CyberChef before capturing evidence.');
+                                                    return;
+                                                }
+                                                try {
+                                                    const res = await axios.post(route('cyberchef.evidence', session.id), {
+                                                        title: `${exercise.exercise_code} Verified GCHQ Recipe Evidence`,
+                                                        input_dataset_key: selectedDatasetKey || null,
+                                                        input_text: officialLiveState?.input ?? inputText,
+                                                        input_encoding: inputEncoding,
+                                                        recipe: liveRecipe,
+                                                    });
+                                                    if (res.data.evidence) {
+                                                        setEvidenceRecords((prev) => [res.data.evidence, ...prev]);
+                                                    }
+                                                    flashToast('success', 'Server-verified evidence card created — drag it into your worksheet!');
+                                                } catch (err: any) {
+                                                    flashToast('error', err?.response?.data?.message || 'Evidence capture failed.');
+                                                }
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                                        >
+                                            Capture Evidence
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="flex-1 min-h-0 overflow-hidden p-2">
+                                <OfficialCyberChefFrame
+                                    buildInfo={officialCyberChefInfo}
+                                    initialInput={inputText}
+                                    initialRecipe={latestVersion?.recipe_json || []}
+                                    policy={exercise.operation_policy || null}
+                                    heightClass="h-[calc(100vh-225px)]"
+                                    compactHeader
+                                    onStateChange={(st) => setOfficialLiveState(st)}
+                                    onSaveRecipeClick={async (st) => {
+                                        if (!st.recipe?.length) {
+                                            flashToast('error', 'Add at least one operation before saving.');
+                                            return;
+                                        }
+                                        try {
+                                            await axios.post(route('cyberchef.saved-recipes.store'), {
+                                                title: `${exercise.exercise_code} — ${laboratory.title}`,
+                                                category: exercise.category || 'General',
+                                                recipe_json: st.recipe,
+                                                source_exercise_code: exercise.exercise_code,
+                                                is_approved_evidence: true,
+                                            });
+                                            flashToast('success', 'Saved recipe to My Saved Recipes.');
+                                        } catch (err: any) {
+                                            flashToast('error', err?.response?.data?.message || 'Could not save recipe.');
+                                        }
+                                    }}
+                                />
+                            </div>
+                            <div className="p-2 border-t border-slate-800 bg-slate-900/80 flex items-center gap-2 overflow-x-auto">
+                                <span className="text-[10px] font-bold text-emerald-400 shrink-0 uppercase">
+                                    Evidence ({evidenceRecords.length}):
+                                </span>
+                                {evidenceRecords.length === 0 ? (
+                                    <span className="text-[10px] text-slate-500">
+                                        Click &ldquo;Capture Evidence&rdquo; to create draggable server-verified Evidence Cards.
+                                    </span>
+                                ) : (
+                                    evidenceRecords.map((ev) => <DraggableEvidenceChip key={ev.id} ev={ev} />)
+                                )}
+                            </div>
+                        </section>
+                    ) : (
+                        <>
                     {/* Pane 1: Operations Catalog (2 cols) */}
                     <aside className="lg:col-span-2 border-r border-slate-800 bg-slate-950 flex flex-col min-h-0">
                         <div className="p-2.5 border-b border-slate-800 space-y-2">
@@ -1079,6 +1244,8 @@ export default function CyberChefWorkspace({
                             </div>
                         </div>
                     </section>
+                        </>
+                    )}
 
                     {/* Pane 4: Practical Worksheet & Assessment Panel (3 cols) */}
                     <aside className="lg:col-span-3 bg-slate-950 flex flex-col min-h-0 overflow-hidden">

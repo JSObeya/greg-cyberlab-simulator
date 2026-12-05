@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\Ctf\CtfChallengeController;
+use App\Http\Controllers\CyberChef\CyberChefLaboratoryController;
 use App\Http\Controllers\CyberChefLabController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExamCentre\ExamBuilderController;
@@ -56,8 +57,22 @@ Route::middleware(['auth', 'role:super_admin,training_admin,instructor,trainee']
         Route::post('/simulator/sessions/{session}/submit', [SimulatorController::class, 'submitSession'])->name('simulator.submit');
     });
 
-    // CyberChef Practical Laboratory Module (15 Dedicated Exercises)
+    // CyberChef Laboratory Module (Official GCHQ CyberChef v10.19.4 + 13 Submenus + 15 Guided Exercises)
     Route::get('/cyberchef', [CyberChefLabController::class, 'index'])->name('cyberchef.index');
+    Route::get('/cyberchef/dashboard', [CyberChefLaboratoryController::class, 'dashboard'])->name('cyberchef.dashboard');
+    Route::get('/cyberchef/workspace', [CyberChefLaboratoryController::class, 'freeWorkspace'])->name('cyberchef.free-workspace');
+    Route::post('/cyberchef/handoff', [CyberChefLaboratoryController::class, 'crossModuleHandoff'])->name('cyberchef.handoff');
+    Route::get('/cyberchef/recipes', [CyberChefLaboratoryController::class, 'recipeLibrary'])->name('cyberchef.recipes.index');
+    Route::get('/cyberchef/saved-recipes', [CyberChefLaboratoryController::class, 'recipeLibrary'])->name('cyberchef.saved-recipes.index');
+    Route::post('/cyberchef/saved-recipes', [CyberChefLaboratoryController::class, 'storeSavedRecipe'])->name('cyberchef.saved-recipes.store');
+    Route::delete('/cyberchef/saved-recipes/{savedRecipe}', [CyberChefLaboratoryController::class, 'deleteSavedRecipe'])->name('cyberchef.saved-recipes.destroy');
+    Route::get('/cyberchef/domain/{domain}', [CyberChefLaboratoryController::class, 'domainTrack'])
+        ->whereIn('domain', ['encoding', 'cryptography', 'forensics', 'threat-intel'])
+        ->name('cyberchef.domain');
+    Route::get('/cyberchef/assessments', [CyberChefLaboratoryController::class, 'assessmentsAndResults'])->name('cyberchef.assessments.index');
+    Route::get('/cyberchef/worksheets', [CyberChefLaboratoryController::class, 'assessmentsAndResults'])->name('cyberchef.worksheets.index');
+    Route::get('/cyberchef/results', [CyberChefLaboratoryController::class, 'assessmentsAndResults'])->name('cyberchef.results.index');
+
     Route::post('/cyberchef/{laboratory}/launch', [CyberChefLabController::class, 'launch'])->name('cyberchef.launch');
     Route::get('/cyberchef/sessions/{session}', [CyberChefLabController::class, 'workspace'])->name('cyberchef.workspace');
     Route::get('/cyberchef/sessions/{session}/artifacts/{artifactKey}', [CyberChefLabController::class, 'downloadArtifact'])->name('cyberchef.artifact');
@@ -302,6 +317,18 @@ Route::middleware(['auth', 'role:super_admin,training_admin,instructor'])->group
     Route::prefix('portfolio')->name('portfolio.')->group(function () {
         Route::get('/review', [DigitalEvidencePortfolioController::class, 'index'])->name('review.index');
         Route::post('/evidence/{record}/review', [DigitalEvidencePortfolioController::class, 'reviewEvidence'])->name('evidence.review');
+    });
+
+    // CyberChef Laboratory — Instructor & Administrator Management Routes
+    Route::prefix('cyberchef/manage')->name('cyberchef.manage.')->group(function () {
+        Route::get('/', [CyberChefLaboratoryController::class, 'instructorManagement'])->name('index');
+        Route::post('/exercises', [CyberChefLaboratoryController::class, 'storeExercise'])->name('exercises.store');
+        Route::post('/exercises/{exercise}/lifecycle', [CyberChefLaboratoryController::class, 'updateExerciseLifecycle'])->name('exercises.lifecycle');
+        Route::post('/exercises/{exercise}/preview', [CyberChefLaboratoryController::class, 'previewAsTrainee'])->name('exercises.preview');
+        Route::post('/policies', [CyberChefLaboratoryController::class, 'storeOperationPolicy'])->name('policies.store');
+        Route::post('/templates', [CyberChefLaboratoryController::class, 'storeRecipeTemplate'])->name('templates.store');
+        Route::post('/datasets', [CyberChefLaboratoryController::class, 'storeDataset'])->name('datasets.store');
+        Route::post('/assignments', [CyberChefLaboratoryController::class, 'storeAssignment'])->name('assignments.store');
     });
 });
 

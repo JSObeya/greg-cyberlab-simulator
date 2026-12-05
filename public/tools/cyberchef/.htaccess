@@ -1,0 +1,9 @@
+# Greg & Co. CyberLab — Strict Offline Isolation Headers for Official GCHQ CyberChef
+<IfModule mod_headers.c>
+    # Restrict all connections strictly to same-origin local files (blocks external HTTP Request, DNS over HTTPS, Show on Map)
+    Header always set Content-Security-Policy "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; connect-src 'self' blob: data:; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; object-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>

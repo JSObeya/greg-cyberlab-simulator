@@ -18,10 +18,11 @@ import {
     Radar,
     Flag,
     Briefcase,
+    FlaskConical,
 } from 'lucide-react';
 import { PageProps } from '@/types';
 
-type OpenMenu = null | 'lms' | 'exam' | 'soc' | 'ctf' | 'portfolio' | 'analytics' | 'admin';
+type OpenMenu = null | 'lms' | 'cyberchef' | 'exam' | 'soc' | 'ctf' | 'portfolio' | 'analytics' | 'admin';
 
 export default function AuthenticatedLayout({
     header,
@@ -55,6 +56,22 @@ export default function AuthenticatedLayout({
         { label: 'Competency Tracker', href: route('lms.competencies.index'), show: true },
         { label: 'Certificates', href: route('lms.certificates.index'), show: true },
         { label: 'Course Administration', href: route('lms.admin.courses'), show: isStaff },
+    ].filter((i) => i.show);
+
+    const cyberchefSubmenu = [
+        { label: 'CyberChef Dashboard', href: route('cyberchef.dashboard'), show: true },
+        { label: 'CyberChef Workspace', href: route('cyberchef.free-workspace'), show: true },
+        { label: 'Guided Practical Exercises', href: route('cyberchef.index'), show: true },
+        { label: 'Recipe Library', href: route('cyberchef.recipes.index'), show: true },
+        { label: 'My Saved Recipes', href: route('cyberchef.saved-recipes.index'), show: true },
+        { label: 'Data Encoding and Decoding', href: route('cyberchef.domain', 'encoding'), show: true },
+        { label: 'Cryptography and Hashing', href: route('cyberchef.domain', 'cryptography'), show: true },
+        { label: 'Digital Forensics', href: route('cyberchef.domain', 'forensics'), show: true },
+        { label: 'Threat Intelligence Analysis', href: route('cyberchef.domain', 'threat-intel'), show: true },
+        { label: 'CyberChef Assessments', href: route('cyberchef.assessments.index'), show: true },
+        { label: 'CyberChef Worksheets', href: route('cyberchef.worksheets.index'), show: true },
+        { label: 'CyberChef Results', href: route('cyberchef.results.index'), show: true },
+        { label: 'Instructor Management', href: route('cyberchef.manage.index'), show: isStaff },
     ].filter((i) => i.show);
 
     const examSubmenu = [
@@ -136,10 +153,19 @@ export default function AuthenticatedLayout({
             key: 'lms',
             label: 'Cybersecurity LMS',
             icon: GraduationCap,
-            active: route().current('lms.*') || route().current('labs.*') || route().current('simulator.*') || route().current('cyberchef.*'),
+            active: route().current('lms.*') || route().current('labs.*') || route().current('simulator.*'),
             accent: 'emerald',
             items: lmsSubmenu,
             badge: lmsUnreadNotifications,
+            show: true,
+        },
+        {
+            key: 'cyberchef',
+            label: 'CyberChef Laboratory',
+            icon: FlaskConical,
+            active: route().current('cyberchef.*'),
+            accent: 'teal',
+            items: cyberchefSubmenu,
             show: true,
         },
         {
