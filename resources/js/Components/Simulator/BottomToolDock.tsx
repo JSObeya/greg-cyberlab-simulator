@@ -275,6 +275,10 @@ export default function BottomToolDock({
     });
 
     const [logFilter, setLogFilter] = useState('');
+    const [toolSearch, setToolSearch] = useState('');
+    const filteredToolTabs = TOOL_TABS.filter((t) =>
+        t.label.toLowerCase().includes(toolSearch.trim().toLowerCase())
+    );
     const [siemAlerts, setSiemAlerts] = useState<any[]>(scenarioData?.siem_alerts || [
         { id: 'SIEM-2026-4401', severity: 'CRITICAL', rule: 'Brute-Force + Unauthorized USB Execution', mitre: 'T1110 / T1091', host: '192.0.2.77', count: 42, status: 'Open', summary: '42 failed logins followed by untrusted USB mount.' },
     ]);
@@ -312,11 +316,20 @@ export default function BottomToolDock({
     };
 
     return (
-        <section className="h-[290px] xl:h-[315px] shrink-0 border-t border-slate-800 bg-slate-950 flex flex-col">
-            {/* Tab Bar */}
-            <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-2 overflow-x-auto">
-                <div className="flex items-center gap-0.5 py-1">
-                    {TOOL_TABS.map((tab) => {
+        <section className="h-[300px] xl:h-[325px] shrink-0 border-t border-slate-800 bg-slate-950 flex overflow-hidden">
+            {/* Vertical Scrollable Tool Menu Beside Command Line */}
+            <aside className="w-48 xl:w-52 shrink-0 border-r border-slate-800 bg-slate-900/95 flex flex-col min-h-0">
+                <div className="p-1.5 border-b border-slate-800 shrink-0">
+                    <input
+                        type="text"
+                        value={toolSearch}
+                        onChange={(e) => setToolSearch(e.target.value)}
+                        placeholder="Filter lab tools..."
+                        className="w-full rounded-md bg-slate-950 border border-slate-800 focus:border-cyan-500 focus:ring-0 px-2 py-1 text-[11px] text-slate-200 placeholder-slate-500"
+                    />
+                </div>
+                <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+                    {filteredToolTabs.map((tab) => {
                         const Icon = tab.icon;
                         const active = activeTab === tab.id;
                         return (
@@ -324,34 +337,36 @@ export default function BottomToolDock({
                                 key={tab.id}
                                 type="button"
                                 onClick={() => setActiveTab(tab.id)}
-                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap transition ${
+                                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-2 transition ${
                                     active
                                         ? 'bg-cyan-600 text-white shadow'
-                                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                                        : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
                                 }`}
                             >
-                                <Icon className="w-3.5 h-3.5" />
-                                <span>{tab.label}</span>
+                                <Icon className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">{tab.label}</span>
                             </button>
                         );
                     })}
                 </div>
-            </div>
+            </aside>
 
-            {/* Draggable Captured Evidence Tray */}
-            {evidenceRecords.length > 0 && (
-                <div className="px-3 py-1 bg-emerald-950/30 border-b border-slate-800 flex items-center gap-2 overflow-x-auto">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 shrink-0">
-                        Captured Evidence (Drag to Worksheet →):
-                    </span>
-                    {evidenceRecords.map((ev) => (
-                        <DraggableEvidenceChip key={ev.id} ev={ev} />
-                    ))}
-                </div>
-            )}
+            {/* Right Column: Evidence Tray + Active Command Line / Tool Content */}
+            <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+                {/* Draggable Captured Evidence Tray */}
+                {evidenceRecords.length > 0 && (
+                    <div className="px-3 py-1 bg-emerald-950/30 border-b border-slate-800 flex items-center gap-2 overflow-x-auto shrink-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 shrink-0">
+                            Captured Evidence (Drag to Worksheet →):
+                        </span>
+                        {evidenceRecords.map((ev) => (
+                            <DraggableEvidenceChip key={ev.id} ev={ev} />
+                        ))}
+                    </div>
+                )}
 
-            {/* Active Tool Content */}
-            <div className="flex-1 overflow-y-auto min-h-0">
+                {/* Active Tool Content */}
+                <div className="flex-1 overflow-y-auto min-h-0">
                 {activeTab === 'kali_terminal' && (
                     <KaliTerminal
                         initialHistory={commandHistory.filter((c) => c.tool_name === 'kali_terminal')}
@@ -2070,6 +2085,7 @@ export default function BottomToolDock({
                         <GrcAuditPanel scenarioData={scenarioData} simulationFlags={simulationFlags} onRunTool={onRunTool} onCaptureEvidence={onCaptureEvidence} readOnly={readOnly} />
                     </div>
                 )}
+                </div>
             </div>
         </section>
     );
