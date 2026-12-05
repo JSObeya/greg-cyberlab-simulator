@@ -97,6 +97,7 @@ function WorkspaceInner({
     const [readOnly, setReadOnly] = useState(initialReadOnly);
     const [activeCableType, setActiveCableType] = useState('ethernet');
     const [firewallRules, setFirewallRules] = useState<FirewallRuleItem[]>(workspaceState?.firewall_rules_json || []);
+    const [simFlags, setSimFlags] = useState<Record<string, any>>(workspaceState?.simulation_flags_json || {});
     const [evidenceRecords, setEvidenceRecords] = useState<EvidenceRecordItem[]>(session.evidence_records || []);
     const [assessmentResult, setAssessmentResult] = useState<AssessmentResultItem | null>(session.assessment_result || null);
     const [progress, setProgress] = useState<number>(session.progress_percent || 0);
@@ -313,6 +314,7 @@ function WorkspaceInner({
     const handleExecuteCommand = async (command: string) => {
         const res = await apiPost(route('simulator.command', session.id), { command });
         setProgress(res.progress_percent);
+        if (res.simulation_flags) setSimFlags(res.simulation_flags);
         if (res.assessment_preview) setAssessmentResult(res.assessment_preview);
         return res;
     };
@@ -320,6 +322,7 @@ function WorkspaceInner({
     const handleRunTool = async (toolName: string, params: Record<string, any>) => {
         const res = await apiPost(route('simulator.tool', session.id), { tool_name: toolName, params });
         setProgress(res.progress_percent);
+        if (res.simulation_flags) setSimFlags(res.simulation_flags);
         if (res.assessment_preview) setAssessmentResult(res.assessment_preview);
         return res.result;
     };
@@ -587,10 +590,11 @@ function WorkspaceInner({
                     />
                 </div>
 
-                {/* ZONE E: Bottom 14-Tab Tool Panel */}
+                {/* ZONE E: Bottom Interactive Tool Panel */}
                 <BottomToolDock
                     sessionId={session.id}
                     scenarioData={scenario?.simulated_data_json || {}}
+                    simulationFlags={simFlags}
                     firewallRules={firewallRules}
                     commandHistory={session.command_histories || []}
                     evidenceRecords={evidenceRecords}

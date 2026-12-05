@@ -460,6 +460,106 @@ export default function WorksheetPanel({
                                         </div>
                                     )}
 
+                                    {q.question_type === 'drag_map' && (() => {
+                                        const targets: Array<{ key: string; label: string }> = q.config_json?.targets || [];
+                                        const draggables: string[] = q.config_json?.draggables || [];
+                                        const mapping: Record<string, string> = draft.response_json?.mapping || {};
+                                        const assignedValues = Object.values(mapping);
+
+                                        return (
+                                            <div className="space-y-2.5">
+                                                <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 space-y-1.5">
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                                                        Authorized MAC Cards (Drag onto IP Slots Below)
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {draggables.map((mac) => {
+                                                            const used = assignedValues.includes(mac);
+                                                            return (
+                                                                <div
+                                                                    key={mac}
+                                                                    draggable={!readOnly}
+                                                                    onDragStart={(e) => {
+                                                                        e.dataTransfer.setData('application/greg-cyberlab-mac', mac);
+                                                                    }}
+                                                                    className={`px-2 py-1 rounded-md font-mono text-[10px] font-bold border transition select-none ${
+                                                                        used
+                                                                            ? 'bg-emerald-950/60 border-emerald-700/50 text-emerald-300 opacity-75'
+                                                                            : 'bg-cyan-950/80 border-cyan-600/60 text-cyan-200 cursor-grab active:cursor-grabbing hover:border-cyan-400'
+                                                                    }`}
+                                                                >
+                                                                    {mac}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+
+                                                <div className="space-y-1.5">
+                                                    {targets.map((t) => {
+                                                        const assigned = mapping[t.key] || '';
+                                                        return (
+                                                            <div
+                                                                key={t.key}
+                                                                onDragOver={(e) => e.preventDefault()}
+                                                                onDrop={(e) => {
+                                                                    e.preventDefault();
+                                                                    if (readOnly) return;
+                                                                    const mac = e.dataTransfer.getData('application/greg-cyberlab-mac');
+                                                                    if (mac) {
+                                                                        onUpdateDraft(q.id, {
+                                                                            response_json: { mapping: { ...mapping, [t.key]: mac } },
+                                                                        });
+                                                                    }
+                                                                }}
+                                                                className={`p-2 rounded-lg border-2 border-dashed flex flex-wrap items-center justify-between gap-2 transition ${
+                                                                    assigned
+                                                                        ? 'border-emerald-600/60 bg-emerald-950/25'
+                                                                        : 'border-slate-700 bg-slate-950'
+                                                                }`}
+                                                            >
+                                                                <span className="font-mono text-[11px] font-semibold text-slate-200">
+                                                                    {t.label}
+                                                                </span>
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <select
+                                                                        disabled={readOnly}
+                                                                        value={assigned}
+                                                                        onChange={(e) =>
+                                                                            onUpdateDraft(q.id, {
+                                                                                response_json: { mapping: { ...mapping, [t.key]: e.target.value } },
+                                                                            })
+                                                                        }
+                                                                        className="rounded bg-slate-900 border border-slate-700 px-2 py-1 font-mono text-[10px] text-cyan-300"
+                                                                    >
+                                                                        <option value="">Drop MAC or select...</option>
+                                                                        {draggables.map((mac) => (
+                                                                            <option key={mac} value={mac}>{mac}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                    {assigned && !readOnly && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                const next = { ...mapping };
+                                                                                delete next[t.key];
+                                                                                onUpdateDraft(q.id, { response_json: { mapping: next } });
+                                                                            }}
+                                                                            className="p-1 rounded bg-slate-900 text-slate-400 hover:text-red-400"
+                                                                            title="Clear mapping"
+                                                                        >
+                                                                            <X className="w-3 h-3" />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+
                                     {q.question_type === 'classification' && (
                                         <div className="space-y-2">
                                             {(q.config_json?.items || []).map((item: any) => {

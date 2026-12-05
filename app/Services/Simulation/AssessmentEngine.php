@@ -35,7 +35,7 @@ class AssessmentEngine
             'short_text' => $this->gradeShortText($responsePayload, $key, $max),
             'long_text' => $this->gradeLongText($responsePayload, $key, $max),
             'table' => $this->gradeTable($responsePayload, $key, $max),
-            'matching', 'classification' => $this->gradeKeyValueMap($responsePayload, $key, $max),
+            'matching', 'classification', 'drag_map' => $this->gradeKeyValueMap($responsePayload, $key, $max),
             'evidence_drop' => $this->gradeEvidenceDrop($attachedEvidenceIds, $key, $max),
             default => ['score' => 0.0, 'is_correct' => false],
         };
@@ -263,11 +263,33 @@ class AssessmentEngine
             'min_edges' => count($edges) >= (int) ($rule['count'] ?? 1) ? $max : round($max * min(1, count($edges) / max(1, (int) ($rule['count'] ?? 1))), 2),
             'edge_connects' => $this->hasEdgeBetween($edges, (string) ($rule['source'] ?? ''), (string) ($rule['target'] ?? '')) ? $max : 0.0,
             'ips_configured' => $this->scoreConfiguredIps($nodes, (array) ($rule['ips'] ?? []), $max),
-            'firewall_port_blocked' => ! $this->firewallEngine->evaluate($rules, '203.0.113.10', '198.51.100.30', 'TCP', (string) ($rule['port'] ?? ''))['allowed'] ? $max : 0.0,
-            'firewall_port_allowed' => $this->firewallEngine->evaluate($rules, '203.0.113.10', '198.51.100.20', 'TCP', (string) ($rule['port'] ?? ''))['allowed'] ? $max : 0.0,
+            'firewall_port_blocked' => ! $this->firewallEngine->evaluate(
+                $rules,
+                (string) ($rule['source'] ?? '203.0.113.10'),
+                (string) ($rule['destination'] ?? '198.51.100.30'),
+                (string) ($rule['protocol'] ?? 'TCP'),
+                (string) ($rule['port'] ?? '')
+            )['allowed'] ? $max : 0.0,
+            'firewall_port_allowed' => $this->firewallEngine->evaluate(
+                $rules,
+                (string) ($rule['source'] ?? '203.0.113.10'),
+                (string) ($rule['destination'] ?? '198.51.100.20'),
+                (string) ($rule['protocol'] ?? 'TCP'),
+                (string) ($rule['port'] ?? '')
+            )['allowed'] ? $max : 0.0,
             'command_executed' => $this->hasCommandMatching($commands, (array) ($rule['patterns'] ?? [])) ? $max : 0.0,
+            'commands_all_executed' => $this->scoreCommandsAnyPatterns($commands, (array) ($rule['pattern_groups'] ?? []), $max),
             'tool_used' => $this->hasToolsUsed($commands, (array) ($rule['tools'] ?? []), $max),
             'simulation_flag' => ! empty($flags[(string) ($rule['flag'] ?? '')]) ? $max : 0.0,
+            'dns_resolver_configured' => trim((string) ($flags['dns_config']['client_resolver'] ?? '')) === trim((string) ($rule['expected_ip'] ?? '')) ? $max : 0.0,
+            'dns_cache_flushed' => ! empty($flags['dns_config']['cache_flushed']) && empty($flags['dns_config']['cache_entries']) ? $max : 0.0,
+            'dns_zone_records_valid' => $this->scoreDnsZoneRecords($flags['dns_config']['zone_records'] ?? [], (array) ($rule['expected_records'] ?? []), $max),
+            'arp_switch_controls_enabled' => $this->scoreBooleanFlags($flags['arp_security'] ?? [], (array) ($rule['required_controls'] ?? []), $max),
+            'dhcp_snooping_controls_enabled' => $this->scoreBooleanFlags($flags['dhcp_security'] ?? [], (array) ($rule['required_controls'] ?? []), $max),
+            'tcpip_service_running' => ! empty($flags['tcpip_services'][(string) ($rule['service_flag'] ?? '')]) ? $max : 0.0,
+            'webapp_controls_enabled' => $this->scoreBooleanFlags($flags['webapp_security'] ?? [], (array) ($rule['required_controls'] ?? []), $max),
+            'simulation_flags_passed' => $this->scoreBooleanFlags($flags[(string) ($rule['namespace'] ?? '')] ?? [], (array) ($rule['required_flags'] ?? []), $max),
+            'node_config_matches' => $this->scoreNodeConfig($nodes, (string) ($rule['node_id'] ?? ''), (array) ($rule['expected'] ?? []), $max),
             'min_evidence' => $evidence->count() >= (int) ($rule['count'] ?? 1) ? $max : round($max * ($evidence->count() / max(1, (int) ($rule['count'] ?? 1))), 2),
             'worksheet_evidence_attached' => $attachedEvidenceTotal >= (int) ($rule['count'] ?? 1) ? $max : 0.0,
             'worksheet_category_score' => min($max, (float) ($worksheetCategoryScores[(string) ($rule['category'] ?? 'worksheet')] ?? 0.0)),
@@ -373,6 +395,106 @@ class AssessmentEngine
         }
 
         return round($max * ($hits / count($tools)), 2);
+    }
+
+    /**
+     * Award proportional credit when multiple distinct CLI command groups (e.g., dig, nslookup, host) are executed.
+     *
+     * @param  array<int, array<int, string>>  $patternGroups
+     */
+    private function scoreCommandsAnyPatterns(mixed $commands, array $patternGroups, float $max): float
+    {
+        if ($patternGroups === []) {
+            return $max;
+        }
+
+        $hits = 0;
+        foreach ($patternGroups as $patterns) {
+            if ($this->hasCommandMatching($commands, (array) $patterns)) {
+                $hits++;
+            }
+        }
+
+        return round($max * ($hits / count($patternGroups)), 2);
+    }
+
+    /**
+     * Verify remediated authoritative DNS zone records inside session state.
+     *
+     * @param  array<string, array<string, string>>  $zoneRecords
+     * @param  array<int, array{domain: string, type: string, contains: string}>  $expectedRecords
+     */
+    private function scoreDnsZoneRecords(array $zoneRecords, array $expectedRecords, float $max): float
+    {
+        if ($expectedRecords === []) {
+            return $max;
+        }
+
+        $hits = 0;
+        foreach ($expectedRecords as $req) {
+            $dom = strtolower((string) ($req['domain'] ?? ''));
+            $type = strtoupper((string) ($req['type'] ?? 'A'));
+            $needle = strtolower(trim((string) ($req['contains'] ?? '')));
+            $actual = strtolower(trim((string) ($zoneRecords[$dom][$type] ?? '')));
+
+            if ($needle !== '' && $actual !== '' && str_contains($actual, $needle)) {
+                $hits++;
+            }
+        }
+
+        return round($max * ($hits / count($expectedRecords)), 2);
+    }
+
+    /**
+     * Award proportional credit for enabling required virtual switch/security controls.
+     *
+     * @param  array<string, mixed>  $container
+     * @param  array<int, string>  $requiredKeys
+     */
+    private function scoreBooleanFlags(array $container, array $requiredKeys, float $max): float
+    {
+        if ($requiredKeys === []) {
+            return $max;
+        }
+
+        $hits = 0;
+        foreach ($requiredKeys as $k) {
+            if (! empty($container[$k])) {
+                $hits++;
+            }
+        }
+
+        return round($max * ($hits / count($requiredKeys)), 2);
+    }
+
+    /**
+     * Verify specific node configuration attributes (e.g., subnet mask & gateway) on a canvas device.
+     *
+     * @param  array<int, array<string, mixed>>  $nodes
+     * @param  array<string, string>  $expected
+     */
+    private function scoreNodeConfig(array $nodes, string $nodeId, array $expected, float $max): float
+    {
+        if ($expected === []) {
+            return $max;
+        }
+
+        foreach ($nodes as $n) {
+            if ((string) ($n['id'] ?? '') !== $nodeId) {
+                continue;
+            }
+            $cfg = $n['data']['config'] ?? [];
+            $hits = 0;
+            foreach ($expected as $k => $v) {
+                if (strcasecmp(trim((string) ($cfg[$k] ?? '')), trim((string) $v)) === 0) {
+                    $hits++;
+                }
+            }
+
+            return round($max * ($hits / count($expected)), 2);
+        }
+
+        return 0.0;
     }
 
     private function gradeExactChoice(array $resp, array $key, float $max): array

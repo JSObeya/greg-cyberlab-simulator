@@ -2,8 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Lms\LmsNotification;
 use App\Models\SystemSetting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -21,6 +23,9 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user()?->loadMissing(['role', 'trainee', 'instructor']);
+        $unreadLmsNotifications = ($user && Schema::hasTable('lms_notifications'))
+            ? LmsNotification::where('user_id', $user->id)->where('is_read', false)->count()
+            : 0;
 
         return [
             ...parent::share($request),
@@ -39,6 +44,7 @@ class HandleInertiaRequests extends Middleware
                     'staff_code' => $user->instructor?->staff_code,
                 ] : null,
             ],
+            'lmsUnreadNotifications' => $unreadLmsNotifications,
             'appConfig' => [
                 'institution_name' => SystemSetting::getValue('institution_name', 'Greg & Co. ICT Hub'),
                 'application_title' => SystemSetting::getValue('application_title', 'GREG & CO. CYBERSECURITY PRACTICAL TRAINING SIMULATOR'),

@@ -8,6 +8,7 @@ use App\Models\InstructorFeedback;
 use App\Models\Laboratory;
 use App\Models\LabSession;
 use App\Services\AuditService;
+use App\Services\CyberChef\CyberChefAssessmentService;
 use App\Services\Simulation\AssessmentEngine;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,10 @@ use Inertia\Response;
 
 class InstructorController extends Controller
 {
-    public function __construct(public AssessmentEngine $assessmentEngine) {}
+    public function __construct(
+        public AssessmentEngine $assessmentEngine,
+        public CyberChefAssessmentService $cyberChefAssessmentService
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -55,17 +59,23 @@ class InstructorController extends Controller
         $session->load([
             'trainee.user:id,name,email',
             'laboratory.course',
+            'laboratory.cyberChefExercise',
             'cohort',
             'labVersion.worksheetTemplate.questions',
             'latestState',
             'worksheetResponses.question',
             'commandHistories',
             'evidenceRecords',
+            'cyberChefRecipeVersions',
             'assessmentResult.feedbackEntries.instructor.user:id,name',
         ]);
 
         if ($session->assessmentResult === null) {
-            $this->assessmentEngine->evaluateSession($session, finalize: false);
+            if ($session->laboratory?->isCyberChef()) {
+                $this->cyberChefAssessmentService->evaluateSession($session, finalize: false);
+            } else {
+                $this->assessmentEngine->evaluateSession($session, finalize: false);
+            }
             $session->load('assessmentResult.feedbackEntries.instructor.user:id,name');
         }
 

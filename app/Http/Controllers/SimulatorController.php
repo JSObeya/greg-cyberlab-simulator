@@ -40,6 +40,7 @@ class SimulatorController extends Controller
 
         $laboratories = Laboratory::query()
             ->with(['course:id,code,title', 'activeVersion.scenario'])
+            ->where('lab_type', 'core_simulator')
             ->where('is_published', true)
             ->orderBy('sort_order')
             ->get();
@@ -91,6 +92,9 @@ class SimulatorController extends Controller
         $mode = $validated['learning_mode'] ?? LearningMode::GUIDED->value;
         $forceNew = (bool) ($validated['new_attempt'] ?? false);
         $user = $request->user();
+        if ($user->isTrainee() && ! $laboratory->is_published) {
+            abort(403, 'This laboratory is not currently published for trainee access.');
+        }
         $trainee = $this->resolveOrCreateTraineeProfile($user);
         $version = $laboratory->activeVersion()->with(['componentConfigurations.component', 'scenario'])->firstOrFail();
 
@@ -140,9 +144,13 @@ class SimulatorController extends Controller
         return redirect()->route('simulator.workspace', $session);
     }
 
-    public function workspace(Request $request, LabSession $session): Response
+    public function workspace(Request $request, LabSession $session): Response|RedirectResponse
     {
         $this->authorizeSessionAccess($request, $session);
+
+        if ($session->laboratory?->isCyberChef()) {
+            return redirect()->route('cyberchef.workspace', $session);
+        }
 
         $session->load([
             'laboratory.course',
@@ -269,11 +277,13 @@ class SimulatorController extends Controller
         ]);
 
         $res = $this->commandInterpreter->execute($session, $validated['command']);
-        $assessment = $this->assessmentEngine->evaluateSession($session->fresh(), finalize: false);
+        $freshSession = $session->fresh();
+        $assessment = $this->assessmentEngine->evaluateSession($freshSession, finalize: false);
 
         return response()->json([
             ...$res,
-            'progress_percent' => $session->fresh()->progress_percent,
+            'simulation_flags' => $freshSession->latestState()->first()?->simulation_flags_json ?? [],
+            'progress_percent' => $freshSession->progress_percent,
             'assessment_preview' => $assessment,
         ]);
     }
@@ -288,11 +298,13 @@ class SimulatorController extends Controller
         ]);
 
         $res = $this->toolResponseEngine->runTool($session, $validated['tool_name'], $validated['params'] ?? []);
-        $assessment = $this->assessmentEngine->evaluateSession($session->fresh(), finalize: false);
+        $freshSession = $session->fresh();
+        $assessment = $this->assessmentEngine->evaluateSession($freshSession, finalize: false);
 
         return response()->json([
             'result' => $res,
-            'progress_percent' => $session->fresh()->progress_percent,
+            'simulation_flags' => $freshSession->latestState()->first()?->simulation_flags_json ?? [],
+            'progress_percent' => $freshSession->progress_percent,
             'assessment_preview' => $assessment,
         ]);
     }
@@ -437,7 +449,7 @@ class SimulatorController extends Controller
             'nodes_json' => $nodes,
             'edges_json' => $edges,
             'firewall_rules_json' => $rules,
-            'simulation_flags_json' => [],
+            'simulation_flags_json' => $simData['initial_simulation_flags'] ?? [],
             'is_snapshot' => false,
             'saved_at' => now(),
         ]);

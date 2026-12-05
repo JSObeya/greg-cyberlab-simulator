@@ -1,3 +1,74 @@
+<greg-cyberlab-project-rules>
+# GREG & CO. CYBERSECURITY PRACTICAL TRAINING SIMULATOR — PERMANENT PROJECT INSTRUCTIONS
+
+**Institution:** Greg & Co. ICT Hub  
+**Authoritative Codebase:** `c:\laragon\www\greg-cyberlab-simulator` (Live: `https://cyberlab.gregicthub.com/`)  
+**Antigravity Instruction Mechanism Verified:** Root `AGENTS.md` (walked hierarchically up to Git root, loaded automatically on every turn; modular `.agents/rules/*.md` and `.agents/skills/<name>/SKILL.md` are also supported by the installed Antigravity Customization System).
+
+---
+
+## 1. Progressive Enhancement & Non-Destructive Development Rules
+
+1. **Never Recreate From Scratch:** Progressively enhance the existing v2.0 platform. Do not duplicate existing functionality or replace working components unnecessarily.
+2. **Additive, Backward-Compatible Database Migrations Only:** Never run `migrate:fresh`, `migrate:refresh`, `migrate:reset`, or `db:wipe` on production, and never drop or truncate existing trainee records, lab sessions, worksheet responses, evidence records, examination results, course records, or audit logs.
+3. **Zero Placeholder UI:** Do not introduce placeholder pages, stub routes, fake static data where live persistence is expected, or non-functional buttons.
+4. **Mandatory 12-Step Module Workflow (for every feature/lab prompt):**
+   1. Inspect the relevant existing implementation and `docs/`.
+   2. Identify reusable components, models, and services.
+   3. Prepare a module-specific implementation plan.
+   4. Implement additive backend functionality (migrations, models, services, controllers, routes).
+   5. Implement frontend functionality (Inertia React + TypeScript + Tailwind dark workstation UI).
+   6. Integrate with the existing database and authentication system.
+   7. Implement and enforce 4-role RBAC permissions (`super_admin`, `training_admin`, `instructor`, `trainee`).
+   8. Integrate worksheets, evidence capture, and `AssessmentEngine` where applicable.
+   9. Write and execute PHPUnit feature/unit tests (including RBAC & isolation tests).
+   10. Fix all confirmed errors, run Laravel Pint, and compile offline Vite assets (`npm run build`).
+   11. Run regression tests to verify existing modules remain 100% functional.
+   12. Update persistent documentation in `docs/` (`DEVELOPMENT_PROGRESS.md`, `LAB_INVENTORY.md`, `DATABASE_SCHEMA.md`, `MODULE_INTEGRATION_MAP.md`, `TESTING_REPORT.md`, `KNOWN_ISSUES.md`, etc.).
+
+---
+
+## 2. Shared Application Architecture Invariants
+
+Every module (50 Core Labs, Official Local CyberChef + 15 Exercises, LMS, CBT & Practical Exams, Virtual SOC, Challenges/CTF, Digital Evidence Portfolio, Competency Assessment, Certificates, Dashboards, Analytics) MUST share the existing platform spine:
+
+- **Authentication & Accounts:** `users`, Laravel Breeze session auth, pending self-registration approval workflow.
+- **Roles & Permissions:** `roles` (`super_admin`, `training_admin`, `instructor`, `trainee`) enforced via `EnsureRole` (`role:...` middleware).
+- **Academic Entities:** `trainees`, `instructors`, `courses`, `cohorts`, `enrolments`, `cohort_laboratory_assignments`.
+- **Simulation & Assessment Services:** `TopologyEngine`, `FirewallEngine`, `CommandInterpreter`, `ToolResponseEngine`, `AssessmentEngine` (100-mark rubric + justified instructor override), `evidence_records`.
+- **Governance & Reporting:** `AuditService` (`activity_audit_logs` — append-only), `ReportController` (Chart.js, DomPDF, CSV), shared `NotificationService` (Phase 1+), and consistent dark cyber-workstation navigation in `AuthenticatedLayout.tsx`.
+- **Offline LAN Compatibility:** Zero external CDN dependencies; all JS/CSS/fonts/icons and locally hosted CyberChef assets must run 100% offline on a local training-centre LAN.
+
+---
+
+## 3. Mandatory Cybersecurity Safety & Sandbox Isolation Rules
+
+- **Zero Host OS Execution:** NEVER call `exec()`, `shell_exec()`, `system()`, `passthru()`, `proc_open()`, `popen()`, or backticks from any simulator, tool, SOC, CTF, or CyberChef backend code.
+- **Zero External Network Scanning or Live Requests:** NEVER probe, ping, scan, query DNS/WHOIS, or send HTTP requests to real external IPs, real internet domains, or production/LAN hosts.
+- **Authorized Fictional Ranges Only:** Restrict all simulated targets strictly to RFC 5737 (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), RFC 1918 (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), APIPA (`169.254.0.0/16`), loopback (`127.0.0.0/8`), and RFC 2606 / reserved domains (`.example`, `.test`, `.invalid`, `.local`, `localhost`).
+- **Harmless Training Datasets Only:** Never store, serve, or execute real malware, live exploits, or real sensitive operational data.
+- **Strict Trainee Session Isolation:** Every trainee session, exam attempt, SOC case, and portfolio item must be server-side authorized to its owner (`403` on cross-trainee access, `422` on post-submission mutation).
+
+---
+
+## 4. Persistent Documentation & Environment Guardrails
+
+- **Authoritative Documentation Directory (`docs/`):** Always consult and update these 10 persistent documents after each completed phase:
+  - `docs/PROJECT_ARCHITECTURE.md`
+  - `docs/MASTER_DEVELOPMENT_PLAN.md`
+  - `docs/DEVELOPMENT_PROGRESS.md`
+  - `docs/LAB_INVENTORY.md`
+  - `docs/DATABASE_SCHEMA.md`
+  - `docs/MODULE_INTEGRATION_MAP.md`
+  - `docs/TESTING_REPORT.md`
+  - `docs/SECURITY_REQUIREMENTS.md`
+  - `docs/KNOWN_ISSUES.md`
+  - `docs/DEPLOYMENT_GUIDE.md`
+- **Windows PHP 8.5 CLI Note:** Prefix Composer/PHPUnit commands in Windows PowerShell with `$env:USE_ZEND_ALLOC="0";`.
+- **Hostinger Shared Hosting Note:** PHP `exec()` is disabled on Hostinger; use shell `ln -sfn` instead of `php artisan storage:link`, and commit compiled `public/build/` assets before pushing.
+- **npm Peer Dependency Note:** Until `@vitejs/plugin-react` is aligned with Vite 8 (`KI-007`), use `npm install --legacy-peer-deps` when modifying JS packages.
+</greg-cyberlab-project-rules>
+
 <laravel-boost-guidelines>
 === foundation rules ===
 

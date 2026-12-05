@@ -65,6 +65,13 @@ class RoleAndUserSeeder extends Seeder
             SystemSetting::updateOrCreate(['key' => $setting['key']], $setting);
         }
 
+        // OWASP ASVS V2.1: Never seed default development credentials into production unless explicitly opted in
+        if (app()->environment('production') && ! filter_var(env('ALLOW_DEMO_SEED_IN_PRODUCTION', false), FILTER_VALIDATE_BOOL)) {
+            $this->command?->warn('Production environment detected: skipped seeding default development accounts.');
+
+            return;
+        }
+
         // Sample development accounts for all 4 roles
         $superAdmin = User::updateOrCreate(
             ['email' => 'superadmin@gregicthub.test'],

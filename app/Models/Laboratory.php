@@ -16,6 +16,8 @@ class Laboratory extends Model
 
     protected $fillable = [
         'course_id',
+        'lab_type',
+        'domain_tag',
         'lab_code',
         'title',
         'slug',
@@ -67,5 +69,15 @@ class Laboratory extends Model
     public function assessmentResults(): HasMany
     {
         return $this->hasMany(AssessmentResult::class);
+    }
+
+    public function cyberChefExercise(): HasOne
+    {
+        return $this->hasOne(CyberChefExercise::class);
+    }
+
+    public function isCyberChef(): bool
+    {
+        return $this->lab_type === 'cyberchef';
     }
 }

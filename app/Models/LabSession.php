@@ -91,4 +91,14 @@ class LabSession extends Model
     {
         return $this->hasMany(InstructorFeedback::class)->latest();
     }
+
+    public function cyberChefRecipeVersions(): HasMany
+    {
+        return $this->hasMany(CyberChefRecipeVersion::class)->orderByDesc('version_number');
+    }
+
+    public function latestCyberChefRecipeVersion(): HasOne
+    {
+        return $this->hasOne(CyberChefRecipeVersion::class)->latestOfMany('version_number');
+    }
 }

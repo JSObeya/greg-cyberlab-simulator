@@ -27,6 +27,7 @@ export type PageProps<
     auth: {
         user: User;
     };
+    lmsUnreadNotifications?: number;
     appConfig?: AppConfig;
     flash?: {
         success?: string | null;
@@ -73,7 +74,7 @@ export interface WorksheetQuestionItem {
     id: number;
     section_key: string;
     question_order: number;
-    question_type: 'table' | 'mcq' | 'dropdown' | 'checkboxes' | 'short_text' | 'long_text' | 'matching' | 'classification' | 'evidence_drop';
+    question_type: 'table' | 'mcq' | 'dropdown' | 'checkboxes' | 'short_text' | 'long_text' | 'matching' | 'classification' | 'drag_map' | 'evidence_drop';
     prompt: string;
     config_json: Record<string, any>;
     max_marks: number;

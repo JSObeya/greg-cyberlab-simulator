@@ -11,12 +11,15 @@ use App\Models\Laboratory;
 use App\Models\LabSession;
 use App\Models\Trainee;
 use App\Models\User;
+use App\Services\Analytics\RoleDashboardService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(public RoleDashboardService $dashboardService) {}
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -28,7 +31,13 @@ class DashboardController extends Controller
             ->orderBy('sort_order')
             ->get();
 
+        // Trainees are strictly locked to the Trainee Dashboard perspective!
         if ($user->isTrainee()) {
+            $requestedView = (string) $request->input('view', '');
+            if ($requestedView !== '' && $requestedView !== 'trainee') {
+                abort(403, 'Trainee accounts cannot access administrative, invigilator, or assessor dashboards.');
+            }
+
             $trainee = $user->trainee;
             $sessions = $trainee
                 ? LabSession::query()
@@ -47,6 +56,8 @@ class DashboardController extends Controller
 
             return Inertia::render('Dashboard', [
                 'roleView' => 'trainee',
+                'activePerspective' => 'trainee',
+                'allowedPerspectives' => ['trainee'],
                 'stats' => [
                     'assigned_labs' => $laboratories->count(),
                     'completed_labs' => $results->whereIn('status', [AssessmentStatus::COMPETENT->value, AssessmentStatus::NOT_YET_COMPETENT->value, AssessmentStatus::SUBMITTED->value])->count(),
@@ -54,6 +65,7 @@ class DashboardController extends Controller
                     'average_score' => round((float) ($results->avg('percentage') ?? 0), 1),
                     'in_progress' => $sessions->where('status', 'in_progress')->count(),
                 ],
+                'roleData' => $trainee ? $this->dashboardService->buildTraineeData($trainee) : null,
                 'laboratories' => $laboratories,
                 'recentSessions' => $sessions,
                 'cohorts' => $cohorts,
@@ -64,7 +76,25 @@ class DashboardController extends Controller
             ]);
         }
 
-        // Admin / Training Admin / Instructor view
+        // Staff role perspectives: Administrator, Instructor, Invigilator, Assessor
+        $allowedPerspectives = $user->isAdmin()
+            ? ['administrator', 'instructor', 'invigilator', 'assessor']
+            : ['instructor', 'invigilator', 'assessor'];
+
+        $defaultPerspective = $user->isAdmin() ? 'administrator' : 'instructor';
+        $routeName = (string) $request->route()?->getName();
+        $routePerspective = match ($routeName) {
+            'dashboard.invigilator' => 'invigilator',
+            'dashboard.assessor' => 'assessor',
+            default => '',
+        };
+        $requested = (string) $request->input('view', $routePerspective ?: $defaultPerspective);
+
+        if (! in_array($requested, $allowedPerspectives, true)) {
+            abort(403, 'You are not authorized to view this dashboard perspective.');
+        }
+
+        // Backward-compatible summary metrics for existing charts & tests
         $totalTrainees = Trainee::count();
         $totalLabs = Laboratory::count();
         $totalSessions = LabSession::count();
@@ -77,19 +107,13 @@ class DashboardController extends Controller
         $competentCount = $completedResults->where('status', AssessmentStatus::COMPETENT->value)->count();
         $pendingUsers = User::where('status', 'pending')->count();
 
-        $recentSessions = LabSession::query()
-            ->with(['trainee.user:id,name,email', 'laboratory:id,lab_code,title', 'assessmentResult'])
-            ->latest()
-            ->take(10)
-            ->get();
-
         $cohorts = Cohort::query()
             ->with(['course:id,code,title', 'instructor.user:id,name'])
             ->withCount(['enrolments', 'laboratories'])
             ->latest()
             ->get();
 
-        $labPerformance = $laboratories->map(function (Laboratory $lab) use ($completedResults) {
+        $labPerformance = $laboratories->take(12)->map(function (Laboratory $lab) use ($completedResults) {
             $labRes = $completedResults->where('laboratory_id', $lab->id);
 
             return [
@@ -101,8 +125,17 @@ class DashboardController extends Controller
             ];
         });
 
+        $roleData = match ($requested) {
+            'administrator' => $this->dashboardService->buildAdministratorData(),
+            'invigilator' => $this->dashboardService->buildInvigilatorData(),
+            'assessor' => $this->dashboardService->buildAssessorData(),
+            default => $this->dashboardService->buildInstructorData($user),
+        };
+
         return Inertia::render('Dashboard', [
             'roleView' => $role,
+            'activePerspective' => $requested,
+            'allowedPerspectives' => $allowedPerspectives,
             'stats' => [
                 'total_trainees' => $totalTrainees,
                 'total_courses' => Course::count(),
@@ -114,11 +147,16 @@ class DashboardController extends Controller
                 'competency_rate' => $completedResults->count() > 0 ? round(($competentCount / $completedResults->count()) * 100, 1) : 0,
                 'pending_approvals' => $pendingUsers,
             ],
-            'laboratories' => $laboratories,
+            'roleData' => $roleData,
+            'laboratories' => $laboratories->take(12)->values(),
             'cohorts' => $cohorts,
-            'recentSessions' => $recentSessions,
+            'recentSessions' => LabSession::query()
+                ->with(['trainee.user:id,name', 'laboratory:id,lab_code,title', 'assessmentResult'])
+                ->latest()
+                ->take(10)
+                ->get(),
             'recentAudits' => $user->isAdmin()
-                ? ActivityAuditLog::with('user:id,name,email')->latest('created_at')->take(8)->get()
+                ? ActivityAuditLog::with('user:id,name')->latest('created_at')->take(8)->get()
                 : [],
             'chartData' => [
                 'labels' => $labPerformance->pluck('lab_code')->values(),
