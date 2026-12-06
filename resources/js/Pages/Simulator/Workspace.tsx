@@ -30,6 +30,22 @@ import ComponentLibraryPanel from '@/Components/Simulator/ComponentLibraryPanel'
 import NodePropertiesModal from '@/Components/Simulator/NodePropertiesModal';
 import WorksheetPanel, { WorksheetSizeMode } from '@/Components/Simulator/WorksheetPanel';
 import BottomToolDock from '@/Components/Simulator/BottomToolDock';
+import { TerminalHostOption } from '@/Components/Simulator/KaliTerminal';
+
+const CLI_CAPABLE_KEYS = new Set([
+    'kali_workstation',
+    'windows_workstation',
+    'linux_server',
+    'web_server',
+    'application_server',
+    'database_server',
+    'dns_server',
+    'dhcp_server',
+    'email_server',
+    'domain_controller',
+    'forensic_workstation',
+    'container_host',
+]);
 import {
     Save,
     RotateCcw,
@@ -181,17 +197,85 @@ function WorkspaceInner({
     );
     const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
 
-    // Keep switch port counts live on canvas whenever cables are added, deleted, or undone
+    // Multi-device Terminal / Command Prompt state (Cisco Packet Tracer-style per-PC CLI)
+    const terminalHosts: TerminalHostOption[] = useMemo(
+        () =>
+            nodes
+                .filter((n) => CLI_CAPABLE_KEYS.has(String(n.data?.component_key || '')))
+                .map((n) => ({
+                    id: n.id,
+                    label: String(n.data?.label || n.id),
+                    ip: String((n.data?.config as any)?.ip_address || ''),
+                    component_key: String(n.data?.component_key || ''),
+                    status: String((n.data?.config as any)?.status || 'online'),
+                })),
+        [nodes]
+    );
+
+    const [activeTerminalHostId, setActiveTerminalHostId] = useState<string>(() => {
+        const raw: any[] = workspaceState?.nodes_json || [];
+        const kali = raw.find((n) => n.data?.component_key === 'kali_workstation');
+        if (kali) return kali.id;
+        const firstCli = raw.find((n) => CLI_CAPABLE_KEYS.has(String(n.data?.component_key || '')));
+        return firstCli?.id || '';
+    });
+    const [focusTerminalSignal, setFocusTerminalSignal] = useState(0);
+
+    // Fallback automatically if the currently active terminal host was removed from canvas
     useEffect(() => {
-        setNodes((curr) =>
-            curr.map((n) => {
-                if (n.data?.component_key !== 'network_switch') return n;
-                const used = edges.filter((e) => e.source === n.id || e.target === n.id).length;
-                if (n.data?.switch_ports_used === used) return n;
-                return { ...n, data: { ...n.data, switch_ports_used: used } };
-            })
-        );
-    }, [edges, setNodes]);
+        if (terminalHosts.length > 0 && !terminalHosts.some((h) => h.id === activeTerminalHostId)) {
+            const kali = terminalHosts.find((h) => h.component_key === 'kali_workstation');
+            setActiveTerminalHostId(kali?.id || terminalHosts[0].id);
+        }
+    }, [terminalHosts, activeTerminalHostId]);
+
+    const handleOpenDeviceTerminal = useCallback(
+        (nodeId: string) => {
+            setActiveTerminalHostId(nodeId);
+            setShowToolDock(true);
+            setFocusTerminalSignal((n) => n + 1);
+            const target = nodes.find((n) => n.id === nodeId);
+            if (target) {
+                const isWin = target.data?.component_key === 'windows_workstation';
+                const ip = (target.data?.config as any)?.ip_address || 'no IP';
+                notify('ok', `Opened ${isWin ? 'Command Prompt' : 'Terminal'} on "${target.data?.label || nodeId}" (${ip}).`);
+            }
+        },
+        [nodes]
+    );
+
+    // Keep switch port counts and per-PC CLI badges live on canvas whenever nodes/edges/active host change
+    useEffect(() => {
+        setNodes((curr) => {
+            let changed = false;
+            const next = curr.map((n) => {
+                const isSwitch = n.data?.component_key === 'network_switch';
+                const canCli = CLI_CAPABLE_KEYS.has(String(n.data?.component_key || ''));
+                const used = isSwitch ? edges.filter((e) => e.source === n.id || e.target === n.id).length : undefined;
+                const isActiveCli = canCli && n.id === activeTerminalHostId;
+
+                const needsUpdate =
+                    (isSwitch && n.data?.switch_ports_used !== used) ||
+                    n.data?.can_open_cli !== canCli ||
+                    n.data?.is_active_cli_host !== isActiveCli ||
+                    (canCli && n.data?.onOpenTerminal !== handleOpenDeviceTerminal);
+
+                if (!needsUpdate) return n;
+                changed = true;
+                return {
+                    ...n,
+                    data: {
+                        ...n.data,
+                        ...(isSwitch ? { switch_ports_used: used } : {}),
+                        can_open_cli: canCli,
+                        is_active_cli_host: isActiveCli,
+                        ...(canCli ? { onOpenTerminal: handleOpenDeviceTerminal } : {}),
+                    },
+                };
+            });
+            return changed ? next : curr;
+        });
+    }, [edges, activeTerminalHostId, handleOpenDeviceTerminal, setNodes]);
 
     // Undo / Redo Stacks
     const historyStackRef = useRef<Array<{ nodes: Node[]; edges: Edge[] }>>([]);
@@ -412,8 +496,11 @@ function WorkspaceInner({
         persistWorkspace(nodes, edges, nextRules);
     };
 
-    const handleExecuteCommand = async (command: string) => {
-        const res = await apiPost(route('simulator.command', session.id), { command });
+    const handleExecuteCommand = async (command: string, sourceNodeId?: string) => {
+        const res = await apiPost(route('simulator.command', session.id), {
+            command,
+            source_node_id: sourceNodeId || activeTerminalHostId || undefined,
+        });
         setProgress(res.progress_percent);
         if (res.simulation_flags) setSimFlags(res.simulation_flags);
         if (res.assessment_preview) setAssessmentResult(res.assessment_preview);
@@ -769,6 +856,10 @@ function WorkspaceInner({
                         firewallRules={firewallRules}
                         commandHistory={session.command_histories || []}
                         evidenceRecords={evidenceRecords}
+                        terminalHosts={terminalHosts}
+                        activeTerminalHostId={activeTerminalHostId}
+                        onSelectTerminalHost={(id) => setActiveTerminalHostId(id)}
+                        focusTerminalSignal={focusTerminalSignal}
                         onExecuteCommand={handleExecuteCommand}
                         onRunTool={handleRunTool}
                         onUpdateFirewallRules={handleUpdateFirewallRules}
@@ -799,6 +890,7 @@ function WorkspaceInner({
                 onClose={() => setEditingNode(null)}
                 onSave={handleSaveNodeConfig}
                 onDelete={handleDeleteNode}
+                onOpenTerminal={handleOpenDeviceTerminal}
                 readOnly={readOnly}
             />
 

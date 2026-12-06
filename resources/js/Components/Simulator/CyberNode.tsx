@@ -49,7 +49,7 @@ export const COMPONENT_ICONS: Record<string, React.ComponentType<{ className?: s
     'shield-alert': ShieldAlert,
 };
 
-export default function CyberNode({ data, selected }: { data: any; selected?: boolean }) {
+export default function CyberNode({ id, data, selected }: { id: string; data: any; selected?: boolean }) {
     const Icon = COMPONENT_ICONS[data?.icon] || Server;
     const status = data?.config?.status || 'online';
     const ip = data?.config?.ip_address || '';
@@ -133,7 +133,33 @@ export default function CyberNode({ data, selected }: { data: any; selected?: bo
                     </div>
                 );
             })()}
-            <div className="mt-1 text-[8px] text-slate-500 text-right">Double-click to configure</div>
+            <div className="mt-1.5 flex items-center justify-between gap-1">
+                {data?.can_open_cli && data?.onOpenTerminal ? (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            data.onOpenTerminal(id);
+                        }}
+                        className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold flex items-center gap-1 transition ${
+                            data?.is_active_cli_host
+                                ? 'bg-emerald-900/90 border-emerald-500 text-emerald-200'
+                                : 'bg-slate-800 hover:bg-cyan-900 border-slate-700 hover:border-cyan-500 text-cyan-300'
+                        }`}
+                        title={
+                            data?.component_key === 'windows_workstation'
+                                ? 'Open Windows Command Prompt on this PC'
+                                : 'Open Terminal on this device'
+                        }
+                    >
+                        <Terminal className="w-2.5 h-2.5" />
+                        <span>{data?.is_active_cli_host ? 'CLI ACTIVE' : 'CMD / CLI'}</span>
+                    </button>
+                ) : (
+                    <span />
+                )}
+                <span className="text-[8px] text-slate-500">Double-click to configure</span>
+            </div>
         </div>
     );
 }

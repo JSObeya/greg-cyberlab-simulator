@@ -274,9 +274,10 @@ class SimulatorController extends Controller
 
         $validated = $request->validate([
             'command' => ['required', 'string', 'max:400'],
+            'source_node_id' => ['nullable', 'string', 'max:80'],
         ]);
 
-        $res = $this->commandInterpreter->execute($session, $validated['command']);
+        $res = $this->commandInterpreter->execute($session, $validated['command'], $validated['source_node_id'] ?? null);
         $freshSession = $session->fresh();
         $assessment = $this->assessmentEngine->evaluateSession($freshSession, finalize: false);
 

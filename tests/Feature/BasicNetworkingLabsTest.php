@@ -181,4 +181,54 @@ class BasicNetworkingLabsTest extends TestCase
         $this->assertTrue($unlimited['valid']);
         $this->assertFalse($unlimited['switch_ports']['sw-1']['over_capacity']);
     }
+
+    public function test_per_pc_command_line_executes_from_selected_workstation_perspective(): void
+    {
+        $this->seedNetworkingPreTrack();
+
+        $traineeUser = User::where('email', 'trainee@gregicthub.test')->firstOrFail();
+        $net03 = Laboratory::where('lab_code', 'NET-03')->firstOrFail();
+
+        $this->actingAs($traineeUser)
+            ->post(route('simulator.launch', $net03), ['learning_mode' => 'guided'])
+            ->assertRedirect();
+
+        $session = LabSession::latest('id')->firstOrFail();
+
+        // Windows PC with APIPA (pc-fin = 169.254.44.12) reports its own hostname and Windows ipconfig output
+        $hostRes = $this->actingAs($traineeUser)
+            ->postJson(route('simulator.command', $session), ['command' => 'hostname', 'source_node_id' => 'pc-fin'])
+            ->assertOk();
+        $this->assertSame('finance-pc', $hostRes->json('output'));
+
+        $ipRes = $this->actingAs($traineeUser)
+            ->postJson(route('simulator.command', $session), ['command' => 'ipconfig', 'source_node_id' => 'pc-fin'])
+            ->assertOk();
+        $this->assertStringContainsString('Windows IP Configuration', (string) $ipRes->json('output'));
+        $this->assertStringContainsString('169.254.44.12', (string) $ipRes->json('output'));
+        $this->assertStringContainsString('APIPA', (string) $ipRes->json('output'));
+
+        // Pinging gateway from APIPA Finance-PC fails, while pinging from valid Admin PC succeeds
+        $apipaPing = $this->actingAs($traineeUser)
+            ->postJson(route('simulator.command', $session), ['command' => 'ping 192.168.10.1', 'source_node_id' => 'pc-fin'])
+            ->assertOk();
+        $this->assertSame(1, $apipaPing->json('exit_code'));
+
+        $adminPing = $this->actingAs($traineeUser)
+            ->postJson(route('simulator.command', $session), ['command' => 'ping 192.168.10.1', 'source_node_id' => 'kali-net03'])
+            ->assertOk();
+        $this->assertSame(0, $adminPing->json('exit_code'));
+
+        // Valid LAN Windows PC (pc-des = 192.168.10.32) can ping Admin PC and run Windows tracert alias
+        $desPing = $this->actingAs($traineeUser)
+            ->postJson(route('simulator.command', $session), ['command' => 'ping 192.168.10.10', 'source_node_id' => 'pc-des'])
+            ->assertOk();
+        $this->assertSame(0, $desPing->json('exit_code'));
+        $this->assertStringContainsString('from Design-PC (192.168.10.32)', (string) $desPing->json('output'));
+
+        $desTracert = $this->actingAs($traineeUser)
+            ->postJson(route('simulator.command', $session), ['command' => 'tracert 192.168.10.10', 'source_node_id' => 'pc-des'])
+            ->assertOk();
+        $this->assertSame(0, $desTracert->json('exit_code'));
+    }
 }

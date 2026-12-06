@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { EvidenceRecordItem, FirewallRuleItem } from '@/types';
-import KaliTerminal from './KaliTerminal';
+import KaliTerminal, { TerminalHostOption } from './KaliTerminal';
 import { SqliDefensePanel, XssDefensePanel, SessionCookiePanel } from './Panels/WebDefensePanels';
 import { ApiSecurityPanel, RbacMatrixPanel } from './Panels/AccessControlPanels';
 import { LinuxPermsPanel, WindowsGpoPanel, AdSecurityPanel, PkiCertPanel } from './Panels/OsDirectoryPkiPanels';
@@ -41,7 +41,11 @@ interface Props {
     firewallRules: FirewallRuleItem[];
     commandHistory: Array<{ command_text: string; output_text: string; tool_name: string }>;
     evidenceRecords: EvidenceRecordItem[];
-    onExecuteCommand: (command: string) => Promise<{ output: string; exit_code: number }>;
+    terminalHosts?: TerminalHostOption[];
+    activeTerminalHostId?: string;
+    onSelectTerminalHost?: (nodeId: string) => void;
+    focusTerminalSignal?: number;
+    onExecuteCommand: (command: string, sourceNodeId?: string) => Promise<{ output: string; exit_code: number }>;
     onRunTool: (toolName: string, params: Record<string, any>) => Promise<any>;
     onUpdateFirewallRules: (rules: FirewallRuleItem[]) => void;
     onCaptureEvidence: (sourceTool: string, title: string, summary: string, payload: Record<string, any>) => void;
@@ -49,7 +53,7 @@ interface Props {
 }
 
 const TOOL_TABS = [
-    { id: 'kali_terminal', label: 'Kali Terminal', icon: Terminal },
+    { id: 'kali_terminal', label: 'Device Terminal', icon: Terminal },
     { id: 'nmap', label: 'Nmap Scanner', icon: Radar },
     { id: 'wireshark', label: 'Wireshark PCAP', icon: Activity },
     { id: 'arp_table_viewer', label: 'ARP & Switch', icon: Network },
@@ -127,6 +131,10 @@ export default function BottomToolDock({
     firewallRules,
     commandHistory,
     evidenceRecords,
+    terminalHosts = [],
+    activeTerminalHostId = '',
+    onSelectTerminalHost,
+    focusTerminalSignal = 0,
     onExecuteCommand,
     onRunTool,
     onUpdateFirewallRules,
@@ -134,6 +142,12 @@ export default function BottomToolDock({
     readOnly = false,
 }: Props) {
     const [activeTab, setActiveTab] = useState('kali_terminal');
+
+    useEffect(() => {
+        if (focusTerminalSignal > 0) {
+            setActiveTab('kali_terminal');
+        }
+    }, [focusTerminalSignal]);
 
     // Tool states
     const [nmapTarget, setNmapTarget] = useState('198.51.100.20');
@@ -372,6 +386,9 @@ export default function BottomToolDock({
                         initialHistory={commandHistory.filter((c) => c.tool_name === 'kali_terminal')}
                         onExecuteCommand={onExecuteCommand}
                         onCaptureEvidence={(title, summary, payload) => onCaptureEvidence('kali_terminal', title, summary, payload)}
+                        terminalHosts={terminalHosts}
+                        activeHostId={activeTerminalHostId}
+                        onSelectHost={onSelectTerminalHost}
                         readOnly={readOnly}
                     />
                 )}

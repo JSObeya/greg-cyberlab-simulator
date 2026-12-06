@@ -1,5 +1,20 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Save, Trash2, ShieldAlert, Network } from 'lucide-react';
+import { X, Save, Trash2, ShieldAlert, Network, Terminal } from 'lucide-react';
+
+const CLI_CAPABLE_KEYS = new Set([
+    'kali_workstation',
+    'windows_workstation',
+    'linux_server',
+    'web_server',
+    'application_server',
+    'database_server',
+    'dns_server',
+    'dhcp_server',
+    'email_server',
+    'domain_controller',
+    'forensic_workstation',
+    'container_host',
+]);
 
 interface Props {
     node: any | null;
@@ -8,10 +23,11 @@ interface Props {
     onClose: () => void;
     onSave: (nodeId: string, label: string, config: Record<string, any>) => void;
     onDelete: (nodeId: string) => void;
+    onOpenTerminal?: (nodeId: string) => void;
     readOnly?: boolean;
 }
 
-export default function NodePropertiesModal({ node, allNodes = [], allEdges = [], onClose, onSave, onDelete, readOnly = false }: Props) {
+export default function NodePropertiesModal({ node, allNodes = [], allEdges = [], onClose, onSave, onDelete, onOpenTerminal, readOnly = false }: Props) {
     const [label, setLabel] = useState('');
     const [ip, setIp] = useState('');
     const [mask, setMask] = useState('255.255.255.0');
@@ -23,6 +39,7 @@ export default function NodePropertiesModal({ node, allNodes = [], allEdges = []
     const [enforcePortLimit, setEnforcePortLimit] = useState<boolean>(true);
 
     const isSwitch = node?.data?.component_key === 'network_switch';
+    const canOpenCli = CLI_CAPABLE_KEYS.has(String(node?.data?.component_key || ''));
 
     useEffect(() => {
         if (!node) return;
@@ -262,21 +279,38 @@ export default function NodePropertiesModal({ node, allNodes = [], allEdges = []
                         />
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                        {!readOnly && !node.data?.is_locked ? (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    onDelete(node.id);
-                                    onClose();
-                                }}
-                                className="px-3 py-2 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-800 text-red-300 font-bold flex items-center gap-1.5"
-                            >
-                                <Trash2 className="w-3.5 h-3.5" /> Remove
-                            </button>
-                        ) : (
-                            <span className="text-[10px] text-slate-500">{node.data?.is_locked ? 'Core lab device (locked)' : ''}</span>
-                        )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                        <div className="flex items-center gap-2">
+                            {canOpenCli && onOpenTerminal && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onOpenTerminal(node.id);
+                                        onClose();
+                                    }}
+                                    className="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold flex items-center gap-1.5"
+                                >
+                                    <Terminal className="w-3.5 h-3.5" />
+                                    {node.data?.component_key === 'windows_workstation' ? 'Open Command Prompt' : 'Open Terminal'}
+                                </button>
+                            )}
+                            {!readOnly && !node.data?.is_locked ? (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onDelete(node.id);
+                                        onClose();
+                                    }}
+                                    className="px-3 py-2 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-800 text-red-300 font-bold flex items-center gap-1.5"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                                </button>
+                            ) : (
+                                !canOpenCli && (
+                                    <span className="text-[10px] text-slate-500">{node.data?.is_locked ? 'Core lab device (locked)' : ''}</span>
+                                )
+                            )}
+                        </div>
 
                         <div className="flex items-center gap-2">
                             <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">

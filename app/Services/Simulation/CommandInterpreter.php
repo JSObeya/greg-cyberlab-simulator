@@ -22,7 +22,7 @@ class CommandInterpreter
      *
      * @return array{output: string, exit_code: int, tool_name: string, history_id: int}
      */
-    public function execute(LabSession $session, string $rawCommand): array
+    public function execute(LabSession $session, string $rawCommand, ?string $sourceNodeId = null): array
     {
         $command = trim($rawCommand);
         $state = $session->latestState()->first();
@@ -32,6 +32,9 @@ class CommandInterpreter
         $rules = $state?->firewall_rules_json ?? [];
         $flags = $state?->simulation_flags_json ?? [];
         $simData = $scenario?->simulated_data_json ?? [];
+        $source = $this->resolveSourceNode($nodes, $sourceNodeId);
+        $isWindowsHost = ($source['data']['component_key'] ?? '') === 'windows_workstation';
+        $hostSlug = $this->formatHostname($source);
 
         // Reject shell injection metacharacters immediately
         if (preg_match('/[;&|`$<>]/', $command)) {
@@ -45,28 +48,38 @@ class CommandInterpreter
         $args = array_slice($tokens, 1);
 
         $result = match ($binary) {
-            '', 'clear' => ['output' => '', 'exit_code' => 0],
-            'help' => $this->handleHelp(),
-            'whoami' => ['output' => 'trainee (Greg & Co. Simulated Kali Sandbox — UID 1000)', 'exit_code' => 0],
-            'pwd' => ['output' => '/home/trainee', 'exit_code' => 0],
-            'hostname' => ['output' => 'kali-greg-cyberlab', 'exit_code' => 0],
-            'uname' => ['output' => 'Linux kali-greg-cyberlab 6.8.11-sim-amd64 #1 SMP PREEMPT_DYNAMIC (Isolated Virtual Kernel)', 'exit_code' => 0],
+            '', 'clear', 'cls' => ['output' => '', 'exit_code' => 0],
+            'help' => $this->handleHelp($isWindowsHost, $source),
+            'whoami' => [
+                'output' => $isWindowsHost
+                    ? "{$hostSlug}\\trainee (Greg & Co. Simulated Windows Command Prompt)"
+                    : "trainee@{$hostSlug} (Greg & Co. Simulated Sandbox — UID 1000)",
+                'exit_code' => 0,
+            ],
+            'pwd' => ['output' => $isWindowsHost ? 'C:\Users\Trainee' : '/home/trainee', 'exit_code' => 0],
+            'hostname' => ['output' => $hostSlug, 'exit_code' => 0],
+            'uname' => [
+                'output' => $isWindowsHost
+                    ? "Microsoft Windows 11 Pro [Simulated Host {$hostSlug}]"
+                    : "Linux {$hostSlug} 6.8.11-sim-amd64 #1 SMP PREEMPT_DYNAMIC (Isolated Virtual Kernel)",
+                'exit_code' => 0,
+            ],
             'date' => ['output' => now()->toRfc2822String(), 'exit_code' => 0],
-            'ip', 'ifconfig', 'ipconfig' => $this->handleIpCommand($binary, $args, $nodes, $edges, $simData, $flags),
-            'route' => $this->handleRoute($nodes),
-            'arp' => $this->handleArp($nodes, $edges, $simData, $flags),
-            'ping' => $this->handlePing($args, $nodes, $edges, $rules),
-            'traceroute' => $this->handleTraceroute($args, $nodes, $edges, $rules),
+            'ip', 'ifconfig', 'ipconfig' => $this->handleIpCommand($binary, $args, $nodes, $edges, $simData, $flags, $source),
+            'route' => $this->handleRoute($nodes, $source),
+            'arp' => $this->handleArp($nodes, $edges, $simData, $flags, $source),
+            'ping' => $this->handlePing($args, $nodes, $edges, $rules, $source),
+            'traceroute', 'tracert' => $this->handleTraceroute($args, $nodes, $edges, $rules, $source),
             'ss', 'netstat' => $this->handleSs($nodes, $simData, $flags),
-            'nmap' => $this->handleNmap($args, $session, $nodes, $edges, $rules),
+            'nmap' => $this->handleNmap($args, $session, $nodes, $edges, $rules, $source),
             'dig', 'nslookup', 'host' => $this->handleDns($binary, $args, $simData, $flags),
             'whois' => $this->handleWhois($args, $simData),
-            'curl', 'nc' => $this->handleProbe($binary, $args, $nodes, $edges, $rules),
-            'ls' => $this->handleLsCommand($args, $simData, $flags),
+            'curl', 'nc' => $this->handleProbe($binary, $args, $nodes, $edges, $rules, $source),
+            'ls', 'dir' => $this->handleLsCommand($args, $simData, $flags),
             'id' => $this->handleIdCommand($args, $simData, $flags),
             'groups' => $this->handleGroupsCommand($args, $simData, $flags),
             'stat' => $this->handleStatCommand($args, $simData, $flags),
-            'cat' => $this->handleCat($args, $simData),
+            'cat', 'type' => $this->handleCat($args, $simData),
             'grep' => $this->handleGrep($args, $simData),
             'sha256sum' => $this->handleSha256($args, $simData),
             'ufw', 'iptables' => $this->handleFirewallView($rules),
@@ -78,30 +91,75 @@ class CommandInterpreter
             'docker' => $this->handleDockerCommand($args, $simData, $state),
             'ssh' => ['output' => '[SIMULATED] Interactive SSH requires an authorized keypair in this laboratory. Use nmap/ping/curl/ufw diagnostics.', 'exit_code' => 0],
             default => [
-                'output' => "bash: {$binary}: command not permitted in restricted educational interpreter.\nType 'help' to see approved Greg & Co. CyberLab commands.",
+                'output' => $isWindowsHost
+                    ? "'{$binary}' is not recognized as an approved simulated command.\nType 'help' to see approved Greg & Co. CyberLab commands."
+                    : "bash: {$binary}: command not permitted in restricted educational interpreter.\nType 'help' to see approved Greg & Co. CyberLab commands.",
                 'exit_code' => 127,
             ],
         };
 
-        return $this->record($session, $command, $result['output'], $result['exit_code']);
+        $recorded = $this->record($session, $command, $result['output'], $result['exit_code']);
+        $recorded['source_node_id'] = $source['id'] ?? null;
+        $recorded['source_hostname'] = $hostSlug;
+
+        return $recorded;
     }
 
     /**
+     * Resolve the active source workstation/server node for command execution.
+     *
+     * @param  array<int, array<string, mixed>>  $nodes
+     * @return array<string, mixed>|null
+     */
+    private function resolveSourceNode(array $nodes, ?string $sourceNodeId): ?array
+    {
+        if ($sourceNodeId !== null && trim($sourceNodeId) !== '') {
+            foreach ($nodes as $n) {
+                if ((string) ($n['id'] ?? '') === trim($sourceNodeId)) {
+                    return $n;
+                }
+            }
+        }
+
+        return $this->topologyEngine->findPrimaryWorkstation($nodes);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $source
+     */
+    private function formatHostname(?array $source): string
+    {
+        if ($source === null || ($source['data']['component_key'] ?? '') === 'kali_workstation') {
+            return 'kali-greg-cyberlab';
+        }
+
+        $raw = (string) ($source['data']['label'] ?? $source['id'] ?? 'host');
+        $clean = strtolower(trim((string) preg_replace('/[^a-zA-Z0-9]+/', '-', $raw), '-'));
+
+        return $clean !== '' ? $clean : 'sim-host';
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $source
      * @return array{output: string, exit_code: int}
      */
-    private function handleHelp(): array
+    private function handleHelp(bool $isWindowsHost = false, ?array $source = null): array
     {
+        $hostLabel = (string) ($source['data']['label'] ?? 'Primary Workstation');
+        $hostIp = (string) ($source['data']['config']['ip_address'] ?? 'unassigned');
+
         return [
             'output' => implode("\n", [
                 'GREG & CO. CYBERLAB — RESTRICTED EDUCATIONAL COMMAND INTERPRETER',
+                "Active Device       : {$hostLabel} ({$hostIp}) [".($isWindowsHost ? 'Windows CMD Mode' : 'Linux/Kali Shell Mode').']',
                 '================================================================',
-                'Network Diagnostics : ip addr | ipconfig | ip route | ip neigh | ifconfig | route | arp -a | dhclient -v | ping <ip> | traceroute <ip> | ss -tuln | netstat -tuln',
-                'Discovery & Recon   : nmap [-sV] <target-ip|subnet> | dig [@server] <domain> [type] | nslookup [-type=T] <domain> [server] | host [-t T] <domain> | whois <domain>',
+                'Network Diagnostics : ipconfig | ip addr | ip route | ip neigh | ifconfig | route | arp -a | dhclient -v | ping <ip> | tracert/traceroute <ip> | netstat -tuln | ss -tuln',
+                'Discovery & Recon   : nmap [-sV|-sn|-sT] <target-ip|subnet> | nslookup <domain> | dig [@server] <domain> [type] | host <domain> | whois <domain>',
                 'Service & Firewall  : curl <http://ip:port> | nc -zv <ip> <port> | ufw status | iptables -L | tcpdump',
-                'Forensic Filesystem : ls [-l] | id [user] | groups [user] | stat <file> | cat <file> | grep <term> <file> | sha256sum <file> | chmod <mode> <file> | chown <u:g> <file>',
+                'Forensic Filesystem : ls / dir | id [user] | groups [user] | stat <file> | cat / type <file> | grep <term> <file> | sha256sum <file> | chmod | chown',
                 'PKI / Certificates  : openssl x509 -in <cert> -text | openssl verify <cert>',
                 'Containers (Sim)    : docker ps | docker images | docker inspect <container>',
-                'Session Utilities   : whoami | hostname | pwd | uname -a | date | clear | help',
+                'Session Utilities   : whoami | hostname | pwd | uname -a | date | clear / cls | help',
                 'Safety Guardrail    : Strictly restricted to fictional RFC 5737/1918 IPs & .example/.test/.invalid domains.',
             ]),
             'exit_code' => 0,
@@ -110,34 +168,75 @@ class CommandInterpreter
 
     /**
      * @param  array<int, array<string, mixed>>  $nodes
+     * @param  array<string, mixed>|null  $source
      * @return array{output: string, exit_code: int}
      */
-    private function handleIpConfig(array $nodes): array
+    private function handleIpConfig(array $nodes, ?array $source = null, string $binary = 'ip'): array
     {
-        $kali = $this->topologyEngine->findPrimaryWorkstation($nodes);
-        $cfg = $kali['data']['config'] ?? [];
-        $ip = $cfg['ip_address'] ?? '192.0.2.10';
-        $mask = $cfg['subnet_mask'] ?? '255.255.255.0';
-        $gw = $cfg['gateway'] ?? '192.0.2.1';
+        $host = $source ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $cfg = $host['data']['config'] ?? [];
+        $label = (string) ($host['data']['label'] ?? 'Workstation');
+        $compKey = (string) ($host['data']['component_key'] ?? 'kali_workstation');
+        $ip = trim((string) ($cfg['ip_address'] ?? '')) ?: 'unassigned';
+        $mask = trim((string) ($cfg['subnet_mask'] ?? '')) ?: '255.255.255.0';
+        $gw = trim((string) ($cfg['gateway'] ?? ''));
+        $status = strtoupper((string) ($cfg['status'] ?? 'online'));
+        $macHash = substr(md5((string) ($host['id'] ?? 'eth0')), 0, 6);
+        $mac = sprintf('02:42:ac:%s:%s:%s', substr($macHash, 0, 2), substr($macHash, 2, 2), substr($macHash, 4, 2));
+
+        if ($compKey === 'windows_workstation' || $binary === 'ipconfig') {
+            $lines = [
+                "Windows IP Configuration — {$label}",
+                '',
+                'Ethernet adapter Ethernet0:',
+                '   Media State . . . . . . . . . . . : '.($status === 'OFFLINE' ? 'Media disconnected (DOWN)' : 'Connected (UP)'),
+                '   Physical Address. . . . . . . . . : '.strtoupper(str_replace(':', '-', $mac)),
+                "   IPv4 Address. . . . . . . . . . . : {$ip} (inet {$ip})",
+                "   Subnet Mask . . . . . . . . . . . : {$mask}",
+                '   Default Gateway . . . . . . . . . : '.($gw !== '' ? $gw : '(None configured)'),
+            ];
+            if (str_starts_with($ip, '169.254.')) {
+                $lines[] = '   [NOTICE] APIPA autoconfiguration address detected — verify DHCP or configure a valid static IPv4 address.';
+            }
+            if ($compKey === 'kali_workstation') {
+                foreach ($nodes as $n) {
+                    if (($n['data']['component_key'] ?? '') === 'windows_workstation') {
+                        $c = $n['data']['config'] ?? [];
+                        $wIp = (string) ($c['ip_address'] ?? '');
+                        $wMask = (string) ($c['subnet_mask'] ?? '255.255.255.0');
+                        $wGw = (string) ($c['gateway'] ?? '');
+                        $wLabel = (string) ($n['data']['label'] ?? $n['id']);
+                        if ($wIp !== '') {
+                            $lines[] = "# Remote Inventory ({$wLabel}): inet {$wIp} mask {$wMask} gw ".($wGw ?: 'NONE');
+                        }
+                    }
+                }
+            }
+
+            return ['output' => implode("\n", $lines), 'exit_code' => 0];
+        }
 
         $lines = [
+            "# Host Interface Summary: {$label}",
             '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN',
             '    inet 127.0.0.1/8 scope host lo',
-            '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP',
-            '    link/ether 02:42:ac:11:00:10 brd ff:ff:ff:ff:ff:ff',
-            "    inet {$ip}/24 mask {$mask} gateway {$gw} scope global eth0",
+            '2: eth0: <BROADCAST,MULTICAST,'.($status === 'OFFLINE' ? 'DOWN' : 'UP,LOWER_UP').'> mtu 1500 state '.($status === 'OFFLINE' ? 'DOWN' : 'UP'),
+            "    link/ether {$mac} brd ff:ff:ff:ff:ff:ff",
+            "    inet {$ip}/24 mask {$mask} gateway ".($gw !== '' ? $gw : 'NONE').' scope global eth0',
         ];
 
-        // Surface any misconfigured workstation interfaces on the canvas for systematic troubleshooting
-        foreach ($nodes as $n) {
-            if (($n['data']['component_key'] ?? '') === 'windows_workstation') {
-                $c = $n['data']['config'] ?? [];
-                $wIp = (string) ($c['ip_address'] ?? '');
-                $wMask = (string) ($c['subnet_mask'] ?? '255.255.255.0');
-                $wGw = (string) ($c['gateway'] ?? '');
-                $wLabel = (string) ($n['data']['label'] ?? $n['id']);
-                if ($wIp !== '') {
-                    $lines[] = "# Remote Inventory ({$wLabel}): inet {$wIp} mask {$wMask} gw ".($wGw ?: 'NONE');
+        // Surface any misconfigured workstation interfaces on the canvas when inspecting from Kali Admin Station
+        if ($compKey === 'kali_workstation') {
+            foreach ($nodes as $n) {
+                if (($n['data']['component_key'] ?? '') === 'windows_workstation') {
+                    $c = $n['data']['config'] ?? [];
+                    $wIp = (string) ($c['ip_address'] ?? '');
+                    $wMask = (string) ($c['subnet_mask'] ?? '255.255.255.0');
+                    $wGw = (string) ($c['gateway'] ?? '');
+                    $wLabel = (string) ($n['data']['label'] ?? $n['id']);
+                    if ($wIp !== '') {
+                        $lines[] = "# Remote Inventory ({$wLabel}): inet {$wIp} mask {$wMask} gw ".($wGw ?: 'NONE');
+                    }
                 }
             }
         }
@@ -150,21 +249,34 @@ class CommandInterpreter
 
     /**
      * @param  array<int, array<string, mixed>>  $nodes
+     * @param  array<string, mixed>|null  $source
      * @return array{output: string, exit_code: int}
      */
-    private function handleRoute(array $nodes): array
+    private function handleRoute(array $nodes, ?array $source = null): array
     {
-        $kali = $this->topologyEngine->findPrimaryWorkstation($nodes);
-        $gw = $kali['data']['config']['gateway'] ?? '192.0.2.1';
+        $host = $source ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $ip = trim((string) ($host['data']['config']['ip_address'] ?? '192.0.2.10'));
+        $gw = trim((string) ($host['data']['config']['gateway'] ?? ''));
+        $parts = explode('.', $ip);
+        $localNet = count($parts) === 4 ? "{$parts[0]}.{$parts[1]}.{$parts[2]}.0" : '192.0.2.0';
+        $label = (string) ($host['data']['label'] ?? 'Workstation');
+
+        $lines = [
+            "Kernel IP routing table — {$label} (Simulated)",
+            'Destination     Gateway         Genmask         Flags Metric Iface',
+        ];
+        if ($gw !== '') {
+            $lines[] = sprintf('%-15s %-15s 0.0.0.0         UG    100    eth0', 'default', $gw);
+        } else {
+            $lines[] = '# [WARNING] No default gateway configured — traffic cannot leave local subnet.';
+        }
+        $lines[] = sprintf('%-15s 0.0.0.0         255.255.255.0   U     100    eth0', $localNet);
+        if ($gw !== '' && $localNet !== '198.51.100.0') {
+            $lines[] = sprintf('198.51.100.0    %-15s 255.255.255.0   UG    100    eth0', $gw);
+        }
 
         return [
-            'output' => implode("\n", [
-                'Kernel IP routing table (Simulated)',
-                'Destination     Gateway         Genmask         Flags Metric Iface',
-                "default         {$gw}       0.0.0.0         UG    100    eth0",
-                '192.0.2.0       0.0.0.0         255.255.255.0   U     100    eth0',
-                '198.51.100.0    '.$gw.'       255.255.255.0   UG    100    eth0',
-            ]),
+            'output' => implode("\n", $lines),
             'exit_code' => 0,
         ];
     }
@@ -177,19 +289,20 @@ class CommandInterpreter
      * @param  array<int, array<string, mixed>>  $edges
      * @param  array<string, mixed>  $simData
      * @param  array<string, mixed>  $flags
+     * @param  array<string, mixed>|null  $source
      * @return array{output: string, exit_code: int}
      */
-    private function handleIpCommand(string $binary, array $args, array $nodes, array $edges, array $simData, array $flags): array
+    private function handleIpCommand(string $binary, array $args, array $nodes, array $edges, array $simData, array $flags, ?array $source = null): array
     {
         $sub = strtolower(trim((string) ($args[0] ?? '')));
         if ($binary === 'ip' && in_array($sub, ['n', 'neigh', 'neighbor', 'neighbour'], true)) {
-            return $this->handleIpNeigh($nodes, $edges, $simData, $flags);
+            return $this->handleIpNeigh($nodes, $edges, $simData, $flags, $source);
         }
         if ($binary === 'ip' && in_array($sub, ['r', 'route'], true)) {
-            return $this->handleRoute($nodes);
+            return $this->handleRoute($nodes, $source);
         }
 
-        return $this->handleIpConfig($nodes);
+        return $this->handleIpConfig($nodes, $source, $binary);
     }
 
     /**
@@ -201,7 +314,7 @@ class CommandInterpreter
      * @param  array<string, mixed>  $flags
      * @return array{output: string, exit_code: int}
      */
-    private function handleIpNeigh(array $nodes, array $edges, array $simData, array $flags): array
+    private function handleIpNeigh(array $nodes, array $edges, array $simData, array $flags, ?array $source = null): array
     {
         $entries = $this->resolveActiveArpEntries($simData, $flags);
         if ($entries !== []) {
@@ -222,17 +335,22 @@ class CommandInterpreter
             return ['output' => implode("\n", $lines), 'exit_code' => 0];
         }
 
-        $eval = $this->topologyEngine->evaluateTopology($nodes, $edges);
+        $host = $source ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $nodeMap = [];
+        foreach ($nodes as $n) {
+            $nodeMap[(string) $n['id']] = $n;
+        }
+        $adj = $this->topologyEngine->buildAdjacency($nodes, $edges);
         $lines = [];
         foreach ($nodes as $idx => $node) {
             $ip = trim((string) ($node['data']['config']['ip_address'] ?? ''));
-            if ($ip !== '' && in_array($ip, $eval['reachable_ips'], true)) {
+            if ($ip !== '' && $host !== null && $node['id'] !== $host['id'] && $this->topologyEngine->canReach($host, $node, $nodeMap, $adj)) {
                 $mac = sprintf('02:00:5e:00:53:%02x', $idx + 10);
                 $lines[] = sprintf('%-15s dev eth0 lladdr %s REACHABLE', $ip, $mac);
             }
         }
 
-        return ['output' => $lines !== [] ? implode("\n", $lines) : '(No IPv4 neighbors in simulated neighbor table.)', 'exit_code' => 0];
+        return ['output' => $lines !== [] ? implode("\n", $lines) : '(No IPv4 neighbors reachable from this host. Check cable link and IPv4 subnet.)', 'exit_code' => 0];
     }
 
     /**
@@ -240,9 +358,10 @@ class CommandInterpreter
      * @param  array<int, array<string, mixed>>  $edges
      * @param  array<string, mixed>  $simData
      * @param  array<string, mixed>  $flags
+     * @param  array<string, mixed>|null  $source
      * @return array{output: string, exit_code: int}
      */
-    private function handleArp(array $nodes, array $edges, array $simData = [], array $flags = []): array
+    private function handleArp(array $nodes, array $edges, array $simData = [], array $flags = [], ?array $source = null): array
     {
         $entries = $this->resolveActiveArpEntries($simData, $flags);
         if ($entries !== []) {
@@ -263,19 +382,25 @@ class CommandInterpreter
             return ['output' => implode("\n", $lines), 'exit_code' => 0];
         }
 
-        $eval = $this->topologyEngine->evaluateTopology($nodes, $edges);
-        $lines = ['Address                  HWtype  HWaddress           Iface'];
+        $host = $source ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $hostLabel = (string) ($host['data']['label'] ?? 'Workstation');
+        $nodeMap = [];
+        foreach ($nodes as $n) {
+            $nodeMap[(string) $n['id']] = $n;
+        }
+        $adj = $this->topologyEngine->buildAdjacency($nodes, $edges);
+        $lines = ["# ARP Cache on {$hostLabel}", 'Address                  HWtype  HWaddress           Iface'];
 
         foreach ($nodes as $idx => $node) {
             $ip = trim((string) ($node['data']['config']['ip_address'] ?? ''));
-            if ($ip !== '' && in_array($ip, $eval['reachable_ips'], true)) {
+            if ($ip !== '' && $host !== null && $node['id'] !== $host['id'] && $this->topologyEngine->canReach($host, $node, $nodeMap, $adj)) {
                 $mac = sprintf('02:00:5e:00:53:%02x', $idx + 10);
                 $lines[] = sprintf('%-24s ether   %s   eth0', $ip, $mac);
             }
         }
 
-        if (count($lines) === 1) {
-            $lines[] = '(No reachable Layer-2 neighbours found. Verify switch links and subnet configuration.)';
+        if (count($lines) === 2) {
+            $lines[] = '(No reachable Layer-2 neighbours found from this host. Verify switch links and subnet configuration.)';
         }
 
         return ['output' => implode("\n", $lines), 'exit_code' => 0];
@@ -313,7 +438,7 @@ class CommandInterpreter
      * @param  array<int, array<string, mixed>>  $rules
      * @return array{output: string, exit_code: int}
      */
-    private function handlePing(array $args, array $nodes, array $edges, array $rules): array
+    private function handlePing(array $args, array $nodes, array $edges, array $rules, ?array $sourceNode = null): array
     {
         $target = '';
         foreach ($args as $a) {
@@ -330,11 +455,27 @@ class CommandInterpreter
             return ['output' => "[ETHICAL GUARDRAIL] Target '{$target}' is outside permitted fictional laboratory ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, RFC 1918).", 'exit_code' => 1];
         }
 
-        $source = $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $source = $sourceNode ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $srcIp = trim((string) ($source['data']['config']['ip_address'] ?? '192.0.2.10'));
+        $srcLabel = (string) ($source['data']['label'] ?? 'Workstation');
         $targetNode = $this->topologyEngine->findNodeByIp($nodes, $target);
 
         if ($targetNode === null) {
-            return ['output' => "PING {$target} ({$target}) 56(84) bytes of data.\nFrom 192.0.2.1 icmp_seq=1 Destination Host Unreachable\n--- {$target} ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss (No device configured with IP {$target}).", 'exit_code' => 1];
+            return ['output' => "PING {$target} ({$target}) from {$srcLabel} ({$srcIp}) 56(84) bytes of data.\nFrom {$srcIp} icmp_seq=1 Destination Host Unreachable\n--- {$target} ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss (No device configured with IP {$target}).", 'exit_code' => 1];
+        }
+
+        if ($source !== null && $source['id'] === $targetNode['id']) {
+            return [
+                'output' => implode("\n", [
+                    "PING {$target} ({$target}) from {$srcLabel} ({$srcIp}) 56(84) bytes of data.",
+                    "64 bytes from {$target}: icmp_seq=1 ttl=64 time=0.04 ms (local interface)",
+                    "64 bytes from {$target}: icmp_seq=2 ttl=64 time=0.03 ms (local interface)",
+                    "64 bytes from {$target}: icmp_seq=3 ttl=64 time=0.03 ms (local interface)",
+                    "--- {$target} ping statistics ---",
+                    '3 packets transmitted, 3 received, 0% packet loss, time 2ms',
+                ]),
+                'exit_code' => 0,
+            ];
         }
 
         $nodeMap = [];
@@ -345,19 +486,18 @@ class CommandInterpreter
         $reachable = $source !== null && $this->topologyEngine->canReach($source, $targetNode, $nodeMap, $adj);
 
         if (! $reachable) {
-            return ['output' => "PING {$target} ({$target}) 56(84) bytes of data.\nRequest timeout for icmp_seq 1\nRequest timeout for icmp_seq 2\n--- {$target} ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss (Verify cable link, online status, and matching subnet/gateway).", 'exit_code' => 1];
+            return ['output' => "PING {$target} ({$target}) from {$srcLabel} ({$srcIp}) 56(84) bytes of data.\nRequest timeout for icmp_seq 1\nRequest timeout for icmp_seq 2\n--- {$target} ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss (Verify cable link, online status, and matching subnet/gateway on {$srcLabel}).", 'exit_code' => 1];
         }
 
-        $srcIp = (string) ($source['data']['config']['ip_address'] ?? '192.0.2.10');
         $fwCheck = $this->firewallEngine->evaluate($rules, $srcIp, $target, 'ICMP', 'any');
 
         if (! $fwCheck['allowed']) {
-            return ['output' => "PING {$target} ({$target}) 56(84) bytes of data.\nPacket filtered by Perimeter Firewall ({$fwCheck['reason']}).\n--- {$target} ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss.", 'exit_code' => 1];
+            return ['output' => "PING {$target} ({$target}) from {$srcLabel} ({$srcIp}) 56(84) bytes of data.\nPacket filtered by Perimeter Firewall ({$fwCheck['reason']}).\n--- {$target} ping statistics ---\n3 packets transmitted, 0 received, 100% packet loss.", 'exit_code' => 1];
         }
 
         return [
             'output' => implode("\n", [
-                "PING {$target} ({$target}) 56(84) bytes of data.",
+                "PING {$target} ({$target}) from {$srcLabel} ({$srcIp}) 56(84) bytes of data.",
                 "64 bytes from {$target}: icmp_seq=1 ttl=64 time=0.84 ms",
                 "64 bytes from {$target}: icmp_seq=2 ttl=64 time=0.79 ms",
                 "64 bytes from {$target}: icmp_seq=3 ttl=64 time=0.81 ms",
@@ -373,9 +513,10 @@ class CommandInterpreter
      * @param  array<int, array<string, mixed>>  $nodes
      * @param  array<int, array<string, mixed>>  $edges
      * @param  array<int, array<string, mixed>>  $rules
+     * @param  array<string, mixed>|null  $sourceNode
      * @return array{output: string, exit_code: int}
      */
-    private function handleNmap(array $args, LabSession $session, array $nodes, array $edges, array $rules): array
+    private function handleNmap(array $args, LabSession $session, array $nodes, array $edges, array $rules, ?array $sourceNode = null): array
     {
         $target = '';
         foreach ($args as $a) {
@@ -393,7 +534,7 @@ class CommandInterpreter
             return ['output' => "[ETHICAL GUARDRAIL] Scanning external IP '{$target}' is strictly prohibited. Only scan authorized virtual lab subnets.", 'exit_code' => 1];
         }
 
-        $source = $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $source = $sourceNode ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
         $srcIp = (string) ($source['data']['config']['ip_address'] ?? '192.0.2.10');
         $nodeMap = [];
         foreach ($nodes as $n) {
@@ -687,7 +828,7 @@ class CommandInterpreter
      * @param  array<int, array<string, mixed>>  $rules
      * @return array{output: string, exit_code: int}
      */
-    private function handleProbe(string $binary, array $args, array $nodes, array $edges, array $rules): array
+    private function handleProbe(string $binary, array $args, array $nodes, array $edges, array $rules, ?array $sourceNode = null): array
     {
         $joined = implode(' ', $args);
         if (preg_match('/(\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?/', $joined, $m)) {
@@ -701,7 +842,7 @@ class CommandInterpreter
                 return ['output' => "[ETHICAL GUARDRAIL] External host {$ip} blocked.", 'exit_code' => 1];
             }
 
-            $source = $this->topologyEngine->findPrimaryWorkstation($nodes);
+            $source = $sourceNode ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
             $srcIp = (string) ($source['data']['config']['ip_address'] ?? '192.0.2.10');
             $fw = $this->firewallEngine->evaluate($rules, $srcIp, $ip, 'TCP', $port);
 
@@ -830,7 +971,7 @@ class CommandInterpreter
      * @param  array<int, array<string, mixed>>  $rules
      * @return array{output: string, exit_code: int}
      */
-    private function handleTraceroute(array $args, array $nodes, array $edges, array $rules): array
+    private function handleTraceroute(array $args, array $nodes, array $edges, array $rules, ?array $sourceNode = null): array
     {
         $target = '';
         foreach ($args as $a) {
@@ -847,7 +988,7 @@ class CommandInterpreter
             return ['output' => "[ETHICAL GUARDRAIL] Traceroute to external IP '{$target}' is blocked. Trace only authorized virtual lab subnets.", 'exit_code' => 1];
         }
 
-        $source = $this->topologyEngine->findPrimaryWorkstation($nodes);
+        $source = $sourceNode ?? $this->topologyEngine->findPrimaryWorkstation($nodes);
         $targetNode = $this->topologyEngine->findNodeByIp($nodes, $target);
         if ($source === null || $targetNode === null) {
             return ['output' => "traceroute to {$target}, 30 hops max\n 1  * * * (Host {$target} not deployed on virtual topology)", 'exit_code' => 1];
