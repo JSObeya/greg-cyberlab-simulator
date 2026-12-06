@@ -79,6 +79,36 @@ class TopologyEngine
         }
 
         $adjacency = $this->buildAdjacency($nodes, $edges);
+
+        // Evaluate physical port utilization and capacity enforcement on network switches
+        $switchPorts = [];
+        foreach ($nodes as $node) {
+            if (($node['data']['component_key'] ?? '') !== 'network_switch') {
+                continue;
+            }
+            $uid = (string) ($node['id'] ?? '');
+            $cfg = $node['data']['config'] ?? [];
+            $capacity = array_key_exists('port_capacity', $cfg) ? (int) $cfg['port_capacity'] : 8;
+            $enforced = array_key_exists('enforce_port_limit', $cfg) ? (bool) $cfg['enforce_port_limit'] : true;
+            $used = 0;
+            foreach ($edges as $edge) {
+                if ((string) ($edge['source'] ?? '') === $uid || (string) ($edge['target'] ?? '') === $uid) {
+                    $used++;
+                }
+            }
+            $overCapacity = $enforced && $capacity > 0 && $used > $capacity;
+            $switchPorts[$uid] = [
+                'used' => $used,
+                'capacity' => $capacity,
+                'enforced' => $enforced,
+                'over_capacity' => $overCapacity,
+            ];
+            if ($overCapacity) {
+                $label = (string) ($node['data']['label'] ?? $uid);
+                $warnings[] = "Switch '{$label}' exceeds its configured port capacity ({$used}/{$capacity} ports used). Increase port capacity (16/24/48) or cascade an additional switch.";
+            }
+        }
+
         $sourceNode = $this->findPrimaryWorkstation($nodes);
         $reachableUids = [];
         $reachableIps = [];
@@ -110,6 +140,7 @@ class TopologyEngine
             'edge_count' => count($edges),
             'reachable_node_ids' => $reachableUids,
             'reachable_ips' => array_values(array_unique($reachableIps)),
+            'switch_ports' => $switchPorts,
         ];
     }
 

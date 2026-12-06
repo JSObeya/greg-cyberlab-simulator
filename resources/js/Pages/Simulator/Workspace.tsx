@@ -152,27 +152,46 @@ function WorkspaceInner({
         return `${m}:${s}`;
     };
 
-    const decorateNodes = useCallback((rawNodes: Node[], reachableIds: string[] = []) => {
-        return rawNodes.map((n) => ({
-            ...n,
-            type: 'cyberNode',
-            data: {
-                ...n.data,
-                is_reachable: reachableIds.includes(n.id),
-            },
-        }));
+    const decorateNodes = useCallback((rawNodes: Node[], reachableIds: string[] = [], currentEdges: Edge[] = []) => {
+        return rawNodes.map((n) => {
+            const isSwitch = n.data?.component_key === 'network_switch';
+            const switchPortsUsed = isSwitch
+                ? currentEdges.filter((e) => e.source === n.id || e.target === n.id).length
+                : undefined;
+            return {
+                ...n,
+                type: 'cyberNode',
+                data: {
+                    ...n.data,
+                    is_reachable: reachableIds.includes(n.id),
+                    ...(isSwitch ? { switch_ports_used: switchPortsUsed } : {}),
+                },
+            };
+        });
     }, []);
 
+    const initialEdges: Edge[] = (workspaceState?.edges_json || []).map((e: any) => ({
+        ...e,
+        animated: true,
+        style: { stroke: e.cable_type === 'wan' ? '#f59e0b' : e.cable_type === 'trunk' ? '#a855f7' : '#22d3ee', strokeWidth: 2 },
+    }));
+
     const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
-        decorateNodes(workspaceState?.nodes_json || [], initialTopoEval?.reachable_node_ids || [])
+        decorateNodes(workspaceState?.nodes_json || [], initialTopoEval?.reachable_node_ids || [], initialEdges)
     );
-    const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(
-        (workspaceState?.edges_json || []).map((e: any) => ({
-            ...e,
-            animated: true,
-            style: { stroke: e.cable_type === 'wan' ? '#f59e0b' : e.cable_type === 'trunk' ? '#a855f7' : '#22d3ee', strokeWidth: 2 },
-        }))
-    );
+    const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges);
+
+    // Keep switch port counts live on canvas whenever cables are added, deleted, or undone
+    useEffect(() => {
+        setNodes((curr) =>
+            curr.map((n) => {
+                if (n.data?.component_key !== 'network_switch') return n;
+                const used = edges.filter((e) => e.source === n.id || e.target === n.id).length;
+                if (n.data?.switch_ports_used === used) return n;
+                return { ...n, data: { ...n.data, switch_ports_used: used } };
+            })
+        );
+    }, [edges, setNodes]);
 
     // Undo / Redo Stacks
     const historyStackRef = useRef<Array<{ nodes: Node[]; edges: Edge[] }>>([]);
@@ -244,7 +263,7 @@ function WorkspaceInner({
                 setProgress(res.progress_percent);
                 if (res.assessment_preview) setAssessmentResult(res.assessment_preview);
                 if (res.evidence_records) setEvidenceRecords(res.evidence_records);
-                setNodes((curr) => decorateNodes(curr, res.topology_evaluation?.reachable_node_ids || []));
+                setNodes((curr) => decorateNodes(curr, res.topology_evaluation?.reachable_node_ids || [], nextEdges));
 
                 if (isSnapshot) {
                     notify('ok', 'Topology snapshot captured as verified evidence card!');
@@ -264,17 +283,70 @@ function WorkspaceInner({
 
     const onConnect = useCallback(
         (params: Connection) => {
-            if (readOnly) return;
+            if (readOnly || !params.source || !params.target || params.source === params.target) return;
+
+            // Prevent duplicate direct links between the exact same two devices
+            const alreadyLinked = edges.some(
+                (e) =>
+                    (e.source === params.source && e.target === params.target) ||
+                    (e.source === params.target && e.target === params.source)
+            );
+            if (alreadyLinked) {
+                notify('warn', 'Those two devices are already cabled together.');
+                return;
+            }
+
+            // Enforce realistic switch port limits when enabled on either endpoint switch
+            const endpointNodes = [params.source, params.target]
+                .map((id) => nodes.find((n) => n.id === id))
+                .filter((n): n is Node => Boolean(n));
+
+            let assignedSwitchPort: string | undefined;
+            for (const ep of endpointNodes) {
+                if (ep.data?.component_key !== 'network_switch') continue;
+                const cfg: Record<string, any> = (ep.data?.config as Record<string, any>) || {};
+                const capacity = cfg.port_capacity !== undefined ? Number(cfg.port_capacity) : 8;
+                const enforced = cfg.enforce_port_limit !== undefined ? Boolean(cfg.enforce_port_limit) : true;
+                const switchEdges = edges.filter((e) => e.source === ep.id || e.target === ep.id);
+                const usedPorts = switchEdges.length;
+
+                if (enforced && capacity > 0 && usedPorts >= capacity) {
+                    notify(
+                        'warn',
+                        `Switch "${ep.data?.label || ep.id}" is full (${usedPorts}/${capacity} ports in use). Double-click the switch to increase port capacity (16/24/48), remove a cable, or cascade another switch.`
+                    );
+                    return;
+                }
+
+                // Allocate the next free physical port label (gi0/x for trunks/routers, fa0/x for access hosts)
+                if (!assignedSwitchPort) {
+                    const peer = endpointNodes.find((n) => n.id !== ep.id);
+                    const isUplink =
+                        activeCableType === 'trunk' ||
+                        ['router', 'network_switch', 'firewall'].includes(String(peer?.data?.component_key || ''));
+                    const prefix = isUplink ? 'gi0/' : 'fa0/';
+                    const taken = new Set(switchEdges.map((e) => String((e.data as any)?.switch_port || '')));
+                    let portIdx = 1;
+                    while (taken.has(`${prefix}${portIdx}`)) {
+                        portIdx++;
+                    }
+                    assignedSwitchPort = `${prefix}${portIdx}`;
+                }
+            }
+
             pushHistory();
             const strokeColor = activeCableType === 'wan' ? '#f59e0b' : activeCableType === 'trunk' ? '#a855f7' : '#22d3ee';
+            const cableLabel = assignedSwitchPort
+                ? `${assignedSwitchPort} • ${activeCableType.toUpperCase()}`
+                : activeCableType.toUpperCase();
             const newEdge: Edge = {
                 ...params,
                 id: `e-${params.source}-${params.target}-${Date.now()}`,
                 source: params.source || '',
                 target: params.target || '',
                 animated: true,
-                label: activeCableType.toUpperCase(),
-                data: { cable_type: activeCableType },
+                label: cableLabel,
+                data: { cable_type: activeCableType, ...(assignedSwitchPort ? { switch_port: assignedSwitchPort } : {}) },
                 style: { stroke: strokeColor, strokeWidth: 2 },
                 labelStyle: { fill: '#94a3b8', fontSize: 9, fontWeight: 700 },
                 labelBgStyle: { fill: '#0f172a', fillOpacity: 0.9 },
@@ -722,6 +794,8 @@ function WorkspaceInner({
             {/* Double-click Properties Modal */}
             <NodePropertiesModal
                 node={editingNode}
+                allNodes={nodes}
+                allEdges={edges}
                 onClose={() => setEditingNode(null)}
                 onSave={handleSaveNodeConfig}
                 onDelete={handleDeleteNode}

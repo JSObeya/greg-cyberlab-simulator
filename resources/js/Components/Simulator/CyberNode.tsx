@@ -111,6 +111,28 @@ export default function CyberNode({ data, selected }: { data: any; selected?: bo
                     )}
                 </div>
             )}
+            {data?.component_key === 'network_switch' && (() => {
+                const used = Number(data?.switch_ports_used ?? 0);
+                const cap = data?.config?.port_capacity !== undefined ? Number(data.config.port_capacity) : 8;
+                const enforced = data?.config?.enforce_port_limit !== undefined ? Boolean(data.config.enforce_port_limit) : true;
+                const isUnlimited = !enforced || cap <= 0;
+                const isFull = !isUnlimited && used >= cap;
+                const isNearFull = !isUnlimited && !isFull && cap - used === 1;
+                const badgeClass = isFull
+                    ? 'bg-red-950/90 border-red-700/80 text-red-300'
+                    : isNearFull
+                      ? 'bg-amber-950/80 border-amber-700/70 text-amber-300'
+                      : 'bg-slate-950 border-slate-700/80 text-cyan-300';
+                return (
+                    <div
+                        className={`mt-1.5 px-2 py-0.5 rounded border text-[9px] font-mono font-bold flex items-center justify-between ${badgeClass}`}
+                        title="Connected switch ports / configured port capacity. Double-click switch to change (4/8/16/24/48 or Unlimited)."
+                    >
+                        <span>{isFull ? 'PORTS FULL' : 'PORTS'}</span>
+                        <span>{isUnlimited ? `${used} / ∞` : `${used} / ${cap}`}</span>
+                    </div>
+                );
+            })()}
             <div className="mt-1 text-[8px] text-slate-500 text-right">Double-click to configure</div>
         </div>
     );

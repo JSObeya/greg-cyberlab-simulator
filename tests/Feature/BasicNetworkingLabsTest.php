@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\Laboratory;
 use App\Models\LabSession;
 use App\Models\User;
+use App\Services\Simulation\TopologyEngine;
 use Database\Seeders\LabComponentSeeder;
 use Database\Seeders\LaboratoryCurriculumSeeder;
 use Database\Seeders\Labs\BasicNetworkingLabsSeeder;
@@ -139,5 +140,45 @@ class BasicNetworkingLabsTest extends TestCase
         $submit = $this->actingAs($traineeUser)->postJson(route('simulator.submit', $session))->assertOk();
         $this->assertSame('competent', $submit->json('assessment_result.status'));
         $this->assertGreaterThanOrEqual(95.0, (float) $submit->json('assessment_result.percentage'));
+    }
+
+    public function test_switch_port_capacity_enforcement_and_unlimited_mode_in_topology_engine(): void
+    {
+        $engine = app(TopologyEngine::class);
+
+        $buildNodes = static fn (int $capacity, bool $enforced): array => [
+            ['id' => 'sw-1', 'data' => ['component_key' => 'network_switch', 'label' => 'Office Switch', 'config' => ['ip_address' => '192.168.10.2', 'port_capacity' => $capacity, 'enforce_port_limit' => $enforced, 'status' => 'online']]],
+            ['id' => 'pc-1', 'data' => ['component_key' => 'kali_workstation', 'label' => 'Admin PC', 'config' => ['ip_address' => '192.168.10.10', 'status' => 'online']]],
+            ['id' => 'pc-2', 'data' => ['component_key' => 'windows_workstation', 'label' => 'PC-2', 'config' => ['ip_address' => '192.168.10.11', 'status' => 'online']]],
+            ['id' => 'pc-3', 'data' => ['component_key' => 'windows_workstation', 'label' => 'PC-3', 'config' => ['ip_address' => '192.168.10.12', 'status' => 'online']]],
+            ['id' => 'pc-4', 'data' => ['component_key' => 'windows_workstation', 'label' => 'PC-4', 'config' => ['ip_address' => '192.168.10.13', 'status' => 'online']]],
+            ['id' => 'pc-5', 'data' => ['component_key' => 'windows_workstation', 'label' => 'PC-5', 'config' => ['ip_address' => '192.168.10.14', 'status' => 'online']]],
+        ];
+
+        $edges = [
+            ['id' => 'e1', 'source' => 'pc-1', 'target' => 'sw-1'],
+            ['id' => 'e2', 'source' => 'pc-2', 'target' => 'sw-1'],
+            ['id' => 'e3', 'source' => 'pc-3', 'target' => 'sw-1'],
+            ['id' => 'e4', 'source' => 'pc-4', 'target' => 'sw-1'],
+            ['id' => 'e5', 'source' => 'pc-5', 'target' => 'sw-1'],
+        ];
+
+        // 4-port switch with 5 PCs triggers port-exhaustion warning
+        $over = $engine->evaluateTopology($buildNodes(4, true), $edges);
+        $this->assertFalse($over['valid']);
+        $this->assertTrue($over['switch_ports']['sw-1']['over_capacity']);
+        $this->assertSame(5, $over['switch_ports']['sw-1']['used']);
+        $this->assertSame(4, $over['switch_ports']['sw-1']['capacity']);
+        $this->assertStringContainsString('exceeds its configured port capacity (5/4 ports used)', implode(' ', $over['warnings']));
+
+        // Upgrading to an 8-port (or 24-port) switch clears the warning
+        $ok8 = $engine->evaluateTopology($buildNodes(8, true), $edges);
+        $this->assertTrue($ok8['valid']);
+        $this->assertFalse($ok8['switch_ports']['sw-1']['over_capacity']);
+
+        // Unlimited sandbox mode (port_capacity = 0) allows any number of PCs cleanly
+        $unlimited = $engine->evaluateTopology($buildNodes(0, true), $edges);
+        $this->assertTrue($unlimited['valid']);
+        $this->assertFalse($unlimited['switch_ports']['sw-1']['over_capacity']);
     }
 }

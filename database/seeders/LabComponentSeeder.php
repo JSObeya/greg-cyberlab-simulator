@@ -232,9 +232,11 @@ class LabComponentSeeder extends Seeder
                     'subnet_mask' => '255.255.255.0',
                     'vlan' => 10,
                     'port_security' => false,
+                    'port_capacity' => 8,
+                    'enforce_port_limit' => true,
                     'status' => 'online',
                 ],
-                'allowed_ports_json' => ['fa0/1', 'fa0/2', 'fa0/3', 'fa0/4', 'gi0/1'],
+                'allowed_ports_json' => ['fa0/1', 'fa0/2', 'fa0/3', 'fa0/4', 'fa0/5', 'fa0/6', 'fa0/7', 'fa0/8', 'gi0/1', 'gi0/2'],
             ],
             [
                 'component_key' => 'wireless_ap',
