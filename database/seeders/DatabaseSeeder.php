@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use Database\Seeders\Labs\BasicNetworkingLabsSeeder;
 use Database\Seeders\Labs\Lab26DnsSecuritySeeder;
 use Database\Seeders\Labs\Lab27ArpSecuritySeeder;
 use Database\Seeders\Labs\Lab28DhcpSecuritySeeder;
@@ -37,6 +38,7 @@ class DatabaseSeeder extends Seeder
             RoleAndUserSeeder::class,
             LabComponentSeeder::class,
             LaboratoryCurriculumSeeder::class,
+            BasicNetworkingLabsSeeder::class,
             Lab26DnsSecuritySeeder::class,
             Lab27ArpSecuritySeeder::class,
             Lab28DhcpSecuritySeeder::class,

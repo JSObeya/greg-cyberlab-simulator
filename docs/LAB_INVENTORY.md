@@ -1,9 +1,24 @@
 # Laboratory Inventory & Curriculum Matrix
 ## GREG & CO. CYBERSECURITY PRACTICAL TRAINING SIMULATOR
 **Institution:** Greg & Co. ICT Hub  
-**Current Implemented:** 31 Core Labs (`LAB-01`..`LAB-06`, `LAB-26`..`LAB-50`) + 15 CyberChef Exercises (`CC-01`..`CC-15`) + 10 Virtual SOC Scenarios (`SOC-01`..`SOC-10`) + 10 Controlled CTF Challenges (`CTF-01`..`CTF-10`) = **66 Implemented Practical Training Activities**  
-**Target Core Inventory:** 50 Core Practical Laboratories + 15 Dedicated CyberChef Practical Exercises = **65 Core/CyberChef Labs** (plus 10 Virtual SOC & 10 CTF)  
-**Last Updated:** 2026-12-05
+**Current Implemented:** 6 Networking Foundations Pre-Track Labs (`NET-01`..`NET-06`) + 31 Core Labs (`LAB-01`..`LAB-06`, `LAB-26`..`LAB-50`) + 15 CyberChef Exercises (`CC-01`..`CC-15`) + 10 Virtual SOC Scenarios (`SOC-01`..`SOC-10`) + 10 Controlled CTF Challenges (`CTF-01`..`CTF-10`) = **72 Implemented Practical Training Activities**  
+**Target Core Inventory:** 6 Networking Foundations Pre-Track Labs + 50 Core Practical Laboratories + 15 Dedicated CyberChef Practical Exercises = **71 Core/Networking/CyberChef Labs** (plus 10 Virtual SOC & 10 CTF)  
+**Last Updated:** 2026-12-06
+
+---
+
+## 0. Basic Networking Foundations Pre-Track (`NET-01` to `NET-06` — Completed Before `LAB-01`)
+
+Seeded in [BasicNetworkingLabsSeeder.php](file:///c:/laragon/www/greg-cyberlab-simulator/database/seeders/Labs/BasicNetworkingLabsSeeder.php) under LMS Course **`NET-FUND-100` (*Computer Networking Foundations & Host Discovery Practicum*)** and linked at the top of `PW-01` (*Beginner Cybersecurity Pathway*). Supports beginner Windows/Linux CLI aliases (`ipconfig` alongside `ip addr`, `netstat` alongside `ss`), RFC 1918/5737/2606 isolation, and full 100-mark grading.
+
+| Lab Code | Title | Domain | Difficulty | Duration | Tools Exercised | Status |
+| :--- | :--- | :--- | :--- | :---: | :--- | :--- |
+| **NET-01** | Local Area Networks (LAN), Cabling & Basic Connectivity | Networking Foundations | Foundation | 30m | Topology Canvas, Kali Terminal (`ip addr`/`ipconfig`/`ping`) | **Implemented** |
+| **NET-02** | Discovering Computers & Devices on a Local Network | Networking Foundations | Foundation | 35m | Kali Terminal (`arp -a`/`ip neigh`/`nmap -sn`/`ping`), Nmap Scanner | **Implemented** |
+| **NET-03** | IPv4 Addressing, Subnet Masks & Default Gateway Troubleshooting | Networking Foundations | Foundation | 35m | Topology Canvas, Kali Terminal (`ip addr`/`ipconfig`/`ping`) | **Implemented** |
+| **NET-04** | Routing Between Two Networks (`ip route` & `traceroute`) | Networking Foundations | Foundation | 35m | Topology Canvas, Kali Terminal (`ip route`/`route`/`traceroute`/`ping`) | **Implemented** |
+| **NET-05** | Automatic IP Assignment (DHCP) & Name Resolution (DNS Basics) | Networking Foundations | Foundation | 35m | Kali Terminal (`dhclient -v`/`nslookup`/`dig`/`ping`), DNS Lookup | **Implemented** |
+| **NET-06** | Understanding Network Ports, Services & Basic Diagnostics | Networking Foundations | Foundation | 35m | Kali Terminal (`ss -tuln`/`netstat -tuln`/`nmap -sT`/`curl`), Nmap Scanner | **Implemented** |
 
 ---
 
