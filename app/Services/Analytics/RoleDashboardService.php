@@ -196,8 +196,8 @@ class RoleDashboardService
         $completedLessons = LmsLessonProgress::where('trainee_id', $trainee->id)->where('status', 'completed')->count();
         $learningProgressPct = $totalLessons > 0 ? round(($completedLessons / $totalLessons) * 100, 1) : 0.0;
 
-        $cyberChefLabIds = Laboratory::where('lab_type', 'cyberchef')->pluck('id');
-        $coreLabIds = Laboratory::where('lab_type', '!=', 'cyberchef')->pluck('id');
+        $cyberChefLabIds = Laboratory::where('lab_type', 'cyberchef')->where('is_published', true)->pluck('id');
+        $coreLabIds = Laboratory::where('lab_type', 'core_simulator')->where('is_published', true)->pluck('id');
 
         $completedCoreLabs = AssessmentResult::where('trainee_id', $trainee->id)
             ->whereIn('laboratory_id', $coreLabIds)
@@ -232,7 +232,7 @@ class RoleDashboardService
             ->whereNotIn('id', $submittedAssignmentIds)
             ->orderBy('due_at')
             ->limit(6)
-            ->get(['id', 'course_id', 'title', 'due_at', 'max_points']);
+            ->get(['id', 'course_id', 'title', 'due_at', 'max_marks']);
 
         $upcomingExams = Examination::where('status', 'published')
             ->where(function ($q) use ($trainee): void {

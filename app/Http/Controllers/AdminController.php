@@ -150,7 +150,11 @@ class AdminController extends Controller
 
     public function approveUser(User $user): RedirectResponse
     {
-        $user->update(['status' => 'active']);
+        $user->status = 'active';
+        if ($user->email_verified_at === null) {
+            $user->email_verified_at = now();
+        }
+        $user->save();
         if ($user->trainee) {
             $user->trainee->update(['status' => 'active']);
             Enrolment::where('trainee_id', $user->trainee->id)->update(['status' => 'active']);

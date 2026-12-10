@@ -184,7 +184,7 @@ class InstitutionalAnalyticsService
 
         // 4. LMS Assignments & Attendance Absences
         if (in_array($assessmentType, ['all', 'assignment'], true)) {
-            $subs = LmsAssignmentSubmission::with(['assignment:id,title,course_id,max_points', 'trainee.user:id,name'])
+            $subs = LmsAssignmentSubmission::with(['assignment:id,title,course_id,max_marks', 'trainee.user:id,name'])
                 ->when($traineeId, fn ($q) => $q->where('trainee_id', $traineeId))
                 ->when($courseId, fn ($q) => $q->whereHas('assignment', fn ($sub) => $sub->where('course_id', $courseId)))
                 ->when($dateFrom, fn ($q) => $q->where('submitted_at', '>=', $dateFrom))
@@ -194,7 +194,7 @@ class InstitutionalAnalyticsService
                 ->get();
 
             foreach ($subs as $sub) {
-                $max = max(1, (float) ($sub->assignment?->max_points ?? 100));
+                $max = max(1, (float) ($sub->assignment?->max_marks ?? 100));
                 $isGraded = $sub->status === 'graded' && $sub->score !== null;
                 $records[] = [
                     'record_uid' => "ASUB-{$sub->id}",
