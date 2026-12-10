@@ -18,6 +18,10 @@ class LabSession extends Model
         'trainee_id',
         'cohort_id',
         'learning_mode',
+        'is_sandbox',
+        'sandbox_title',
+        'sandbox_notes',
+        'sandbox_template',
         'status',
         'started_at',
         'submitted_at',
@@ -31,6 +35,7 @@ class LabSession extends Model
     protected function casts(): array
     {
         return [
+            'is_sandbox' => 'boolean',
             'started_at' => 'datetime',
             'submitted_at' => 'datetime',
             'expires_at' => 'datetime',

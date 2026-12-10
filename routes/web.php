@@ -18,6 +18,7 @@ use App\Http\Controllers\Lms\LmsEngagementController;
 use App\Http\Controllers\Portfolio\DigitalEvidencePortfolioController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SandboxLabController;
 use App\Http\Controllers\SimulatorController;
 use App\Http\Controllers\Soc\SocIncidentAndAssessmentController;
 use App\Http\Controllers\Soc\SocOperationsController;
@@ -46,6 +47,14 @@ Route::middleware(['auth', 'role:super_admin,training_admin,instructor,trainee']
     Route::get('/labs', [SimulatorController::class, 'index'])->name('labs.index');
     Route::post('/labs/{laboratory}/launch', [SimulatorController::class, 'launch'])->name('simulator.launch');
     Route::get('/simulator/sessions/{session}', [SimulatorController::class, 'workspace'])->name('simulator.workspace');
+
+    // Independent Trainee Sandbox Labs (Build-Your-Own Custom Topologies — ungraded & strictly isolated)
+    Route::get('/sandbox', [SandboxLabController::class, 'index'])->name('sandbox.index');
+    Route::post('/sandbox', [SandboxLabController::class, 'store'])->name('sandbox.store');
+    Route::patch('/sandbox/{session}', [SandboxLabController::class, 'update'])->name('sandbox.update');
+    Route::post('/sandbox/{session}/duplicate', [SandboxLabController::class, 'duplicate'])->name('sandbox.duplicate');
+    Route::delete('/sandbox/{session}', [SandboxLabController::class, 'destroy'])->name('sandbox.destroy');
+    Route::post('/sandbox/{session}/portfolio', [SandboxLabController::class, 'exportToPortfolio'])->name('sandbox.portfolio');
 
     Route::middleware('throttle:120,1')->group(function () {
         Route::post('/simulator/sessions/{session}/state', [SimulatorController::class, 'saveState'])->name('simulator.save-state');

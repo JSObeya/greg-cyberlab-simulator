@@ -2,9 +2,9 @@ import React from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router } from '@inertiajs/react';
 import { PageProps } from '@/types';
-import { Cpu, Play, Compass, ShieldCheck, Award, Clock, FileDown, RotateCcw } from 'lucide-react';
+import { Cpu, Play, Compass, ShieldCheck, Award, Clock, FileDown, RotateCcw, Blocks, Plus } from 'lucide-react';
 
-export default function LabsIndex({ laboratories = [] }: PageProps<{ laboratories: any[] }>) {
+export default function LabsIndex({ laboratories = [], sandboxCount = 0 }: PageProps<{ laboratories: any[]; sandboxCount?: number }>) {
     const launchLab = (labId: number, mode: 'guided' | 'independent' | 'assessment', newAttempt = false) => {
         router.post(route('simulator.launch', labId), {
             learning_mode: mode,
@@ -15,11 +15,25 @@ export default function LabsIndex({ laboratories = [] }: PageProps<{ laboratorie
     return (
         <AuthenticatedLayout
             header={
-                <div>
-                    <h1 className="text-xl font-black text-white">Practical Cybersecurity Laboratories</h1>
-                    <p className="text-xs text-slate-400">
-                        Select any laboratory and launch in Guided Practice, Independent Practice, or timed Competency Assessment mode.
-                    </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h1 className="text-xl font-black text-white">Practical Cybersecurity Laboratories</h1>
+                        <p className="text-xs text-slate-400">
+                            Select any laboratory and launch in Guided Practice, Independent Practice, or timed Competency Assessment mode.
+                        </p>
+                    </div>
+                    <Link
+                        href={route('sandbox.index')}
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center gap-2 shadow-lg shadow-emerald-600/20"
+                    >
+                        <Blocks className="w-4 h-4" />
+                        <span>My Sandbox Labs (Build Your Own)</span>
+                        {sandboxCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-200 font-mono text-[10px]">
+                                {sandboxCount}
+                            </span>
+                        )}
+                    </Link>
                 </div>
             }
         >

@@ -43,6 +43,7 @@ class DashboardController extends Controller
                 ? LabSession::query()
                     ->with(['laboratory:id,lab_code,title,difficulty,max_score', 'assessmentResult'])
                     ->where('trainee_id', $trainee->id)
+                    ->where('is_sandbox', false)
                     ->latest()
                     ->take(12)
                     ->get()
@@ -96,8 +97,8 @@ class DashboardController extends Controller
 
         // Backward-compatible summary metrics for existing charts & tests
         $totalTrainees = Trainee::count();
-        $totalLabs = Laboratory::count();
-        $totalSessions = LabSession::count();
+        $totalLabs = Laboratory::where('is_published', true)->count();
+        $totalSessions = LabSession::where('is_sandbox', false)->count();
         $completedResults = AssessmentResult::whereIn('status', [
             AssessmentStatus::COMPETENT->value,
             AssessmentStatus::NOT_YET_COMPETENT->value,
@@ -152,6 +153,7 @@ class DashboardController extends Controller
             'cohorts' => $cohorts,
             'recentSessions' => LabSession::query()
                 ->with(['trainee.user:id,name', 'laboratory:id,lab_code,title', 'assessmentResult'])
+                ->where('is_sandbox', false)
                 ->latest()
                 ->take(10)
                 ->get(),

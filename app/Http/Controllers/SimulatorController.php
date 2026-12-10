@@ -48,6 +48,7 @@ class SimulatorController extends Controller
         $sessionsByLab = LabSession::query()
             ->with('assessmentResult')
             ->where('trainee_id', $trainee->id)
+            ->where('is_sandbox', false)
             ->latest()
             ->get()
             ->groupBy('laboratory_id');
@@ -77,8 +78,13 @@ class SimulatorController extends Controller
             ];
         });
 
+        $sandboxCount = LabSession::where('trainee_id', $trainee->id)
+            ->where('is_sandbox', true)
+            ->count();
+
         return Inertia::render('Labs/Index', [
             'laboratories' => $labCards,
+            'sandboxCount' => $sandboxCount,
         ]);
     }
 
@@ -186,6 +192,7 @@ class SimulatorController extends Controller
             'topologyEvaluation' => $topologyEvaluation,
             'snapshots' => $snapshots,
             'readOnly' => $session->status !== 'in_progress' && $request->user()->isTrainee(),
+            'isSandbox' => (bool) $session->is_sandbox,
         ]);
     }
 
@@ -256,7 +263,9 @@ class SimulatorController extends Controller
         }
 
         $evaluation = $this->topologyEngine->evaluateTopology($validated['nodes'], $validated['edges']);
-        $assessment = $this->assessmentEngine->evaluateSession($session->fresh(), finalize: false);
+        $assessment = $session->is_sandbox
+            ? null
+            : $this->assessmentEngine->evaluateSession($session->fresh(), finalize: false);
 
         return response()->json([
             'saved' => true,
@@ -279,7 +288,9 @@ class SimulatorController extends Controller
 
         $res = $this->commandInterpreter->execute($session, $validated['command'], $validated['source_node_id'] ?? null);
         $freshSession = $session->fresh();
-        $assessment = $this->assessmentEngine->evaluateSession($freshSession, finalize: false);
+        $assessment = $freshSession->is_sandbox
+            ? null
+            : $this->assessmentEngine->evaluateSession($freshSession, finalize: false);
 
         return response()->json([
             ...$res,
@@ -300,7 +311,9 @@ class SimulatorController extends Controller
 
         $res = $this->toolResponseEngine->runTool($session, $validated['tool_name'], $validated['params'] ?? []);
         $freshSession = $session->fresh();
-        $assessment = $this->assessmentEngine->evaluateSession($freshSession, finalize: false);
+        $assessment = $freshSession->is_sandbox
+            ? null
+            : $this->assessmentEngine->evaluateSession($freshSession, finalize: false);
 
         return response()->json([
             'result' => $res,
@@ -332,7 +345,9 @@ class SimulatorController extends Controller
             'captured_at' => now(),
         ]);
 
-        $assessment = $this->assessmentEngine->evaluateSession($session->fresh(), finalize: false);
+        $assessment = $session->is_sandbox
+            ? null
+            : $this->assessmentEngine->evaluateSession($session->fresh(), finalize: false);
 
         return response()->json([
             'evidence' => $record,
@@ -387,11 +402,27 @@ class SimulatorController extends Controller
     {
         $this->authorizeSessionAccess($request, $session, write: true);
 
-        $version = $session->labVersion()->with(['componentConfigurations.component', 'scenario'])->firstOrFail();
-        $state = $this->initializeWorkspaceState($session, $version);
+        if ($session->is_sandbox) {
+            $tpl = SandboxLabController::buildTemplateState($session->sandbox_template ?: 'blank');
+            $nextVer = (WorkspaceState::where('lab_session_id', $session->id)->max('state_version') ?? 0) + 1;
+            $state = WorkspaceState::create([
+                'lab_session_id' => $session->id,
+                'state_version' => $nextVer,
+                'nodes_json' => $tpl['nodes'],
+                'edges_json' => $tpl['edges'],
+                'firewall_rules_json' => $tpl['firewall_rules'],
+                'simulation_flags_json' => [],
+                'is_snapshot' => false,
+                'saved_at' => now(),
+            ]);
+        } else {
+            $version = $session->labVersion()->with(['componentConfigurations.component', 'scenario'])->firstOrFail();
+            $state = $this->initializeWorkspaceState($session, $version);
+        }
 
         AuditService::record('simulator.session_reset', 'LabSession', $session->id, [
             'lab_code' => $session->laboratory->lab_code,
+            'is_sandbox' => (bool) $session->is_sandbox,
         ]);
 
         return response()->json([
@@ -404,6 +435,10 @@ class SimulatorController extends Controller
     public function submitSession(Request $request, LabSession $session): JsonResponse
     {
         $this->authorizeSessionAccess($request, $session, write: true);
+
+        if ($session->is_sandbox) {
+            abort(422, 'Independent sandbox labs are ungraded practice workspaces. Use Save Project or Save to Evidence Portfolio instead.');
+        }
 
         $result = $this->assessmentEngine->evaluateSession($session->fresh(), finalize: true);
 

@@ -50,6 +50,7 @@ class InstitutionalAnalyticsService
         // 1. Core Laboratory & CyberChef Sessions
         if (in_array($assessmentType, ['all', 'laboratory', 'cyberchef'], true)) {
             $labSessions = LabSession::with(['trainee.user:id,name', 'laboratory:id,lab_code,title,lab_type,course_id', 'cohort:id,code,name', 'assessmentResult'])
+                ->where('is_sandbox', false)
                 ->when($traineeId, fn ($q) => $q->where('trainee_id', $traineeId))
                 ->when($cohortId, fn ($q) => $q->where('cohort_id', $cohortId))
                 ->when($instructorCohortIds !== null, fn ($q) => $q->whereIn('cohort_id', $instructorCohortIds))

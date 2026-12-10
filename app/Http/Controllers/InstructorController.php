@@ -25,6 +25,7 @@ class InstructorController extends Controller
     public function index(Request $request): Response
     {
         $query = LabSession::query()
+            ->where('is_sandbox', false)
             ->with([
                 'trainee.user:id,name,email',
                 'laboratory:id,lab_code,title,max_score,competency_threshold',
@@ -49,7 +50,7 @@ class InstructorController extends Controller
         return Inertia::render('Instructor/Assessments', [
             'sessions' => $query->paginate(20)->withQueryString(),
             'cohorts' => Cohort::orderBy('name')->get(['id', 'code', 'name']),
-            'laboratories' => Laboratory::orderBy('sort_order')->get(['id', 'lab_code', 'title']),
+            'laboratories' => Laboratory::where('lab_type', '!=', 'sandbox_template')->orderBy('sort_order')->get(['id', 'lab_code', 'title']),
             'filters' => $request->only(['cohort_id', 'laboratory_id', 'status']),
         ]);
     }

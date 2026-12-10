@@ -76,6 +76,7 @@ type WorkspaceProps = {
     topologyEvaluation: any;
     snapshots: any[];
     readOnly: boolean;
+    isSandbox?: boolean;
 };
 
 function csrfToken(): string {
@@ -109,6 +110,7 @@ function WorkspaceInner({
     workspaceState,
     topologyEvaluation: initialTopoEval,
     readOnly: initialReadOnly,
+    isSandbox = false,
 }: PageProps<WorkspaceProps>) {
     const { screenToFlowPosition } = useReactFlow();
     const nodeTypes: NodeTypes = useMemo(() => ({ cyberNode: CyberNode as any }), []);
@@ -124,12 +126,17 @@ function WorkspaceInner({
     const [editingNode, setEditingNode] = useState<Node | null>(null);
     const [showHelpModal, setShowHelpModal] = useState(false);
     const [showSubmitModal, setShowSubmitModal] = useState(false);
+    const [showSandboxMetaModal, setShowSandboxMetaModal] = useState(false);
+    const [sandboxTitle, setSandboxTitle] = useState<string>(session.sandbox_title || laboratory.title);
+    const [sandboxNotes, setSandboxNotes] = useState<string>(session.sandbox_notes || '');
+    const [exportingPortfolio, setExportingPortfolio] = useState(false);
     const [toast, setToast] = useState<{ type: 'ok' | 'warn'; msg: string } | null>(null);
     const [savingState, setSavingState] = useState(false);
     const [savingWorksheet, setSavingWorksheet] = useState(false);
     const [showLibrary, setShowLibrary] = useState<boolean>(true);
     const [showToolDock, setShowToolDock] = useState<boolean>(true);
     const [worksheetSize, setWorksheetSize] = useState<WorksheetSizeMode>(() => {
+        if (isSandbox) return 'off';
         try {
             const saved = localStorage.getItem('greg_sim_ws_size') as WorksheetSizeMode | null;
             return saved && ['off', 'small', 'medium', 'large', 'full'].includes(saved) ? saved : 'medium';
@@ -583,7 +590,7 @@ function WorkspaceInner({
     };
 
     const handleSubmitLab = async () => {
-        if (readOnly) return;
+        if (readOnly || isSandbox) return;
         // Save current worksheet & state before final grading
         await persistWorkspace(nodes, edges, firewallRules);
         if (Object.keys(drafts).length > 0) {
@@ -595,26 +602,90 @@ function WorkspaceInner({
         setShowSubmitModal(true);
     };
 
+    const handleSaveSandboxMeta = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!sandboxTitle.trim()) return;
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch(route('sandbox.update', session.id), {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({ sandbox_title: sandboxTitle.trim(), sandbox_notes: sandboxNotes.trim() }),
+            });
+            if (!res.ok) throw new Error('Could not update sandbox details.');
+            setShowSandboxMetaModal(false);
+            notify('ok', `Updated sandbox "${sandboxTitle.trim()}".`);
+        } catch (err: any) {
+            notify('warn', err.message || 'Could not update sandbox details.');
+        }
+    };
+
+    const handleExportSandboxToPortfolio = async () => {
+        if (!isSandbox || exportingPortfolio) return;
+        setExportingPortfolio(true);
+        try {
+            await persistWorkspace(nodes, edges, firewallRules);
+            const res = await apiPost(route('sandbox.portfolio', session.id));
+            notify('ok', res.message || 'Exported sandbox snapshot to Digital Evidence Portfolio!');
+        } catch (err: any) {
+            notify('warn', err.message || 'Could not export snapshot to portfolio.');
+        } finally {
+            setExportingPortfolio(false);
+        }
+    };
+
     return (
         <DndContext onDragEnd={handleDndEnd}>
-            <Head title={`${laboratory.lab_code}: ${laboratory.title} — Greg & Co. Simulator`} />
+            <Head title={isSandbox ? `${sandboxTitle} — Independent Sandbox` : `${laboratory.lab_code}: ${laboratory.title} — Greg & Co. Simulator`} />
 
             <div className="h-screen w-screen bg-slate-950 text-slate-100 flex flex-col overflow-hidden">
                 {/* ZONE A: Top Navigation Bar */}
                 <header className="h-14 shrink-0 border-b border-slate-800 bg-slate-950 px-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                        <Link href={route('labs.index')} className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300" title="Back to Labs">
+                        <Link
+                            href={isSandbox ? route('sandbox.index') : route('labs.index')}
+                            className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300"
+                            title={isSandbox ? 'Back to My Sandbox Labs' : 'Back to Labs'}
+                        >
                             <ArrowLeft className="w-4 h-4" />
                         </Link>
                         <img src="/images/logo.png" alt="Greg & Co." className="h-8 w-auto bg-white rounded p-0.5 shrink-0" />
                         <div className="min-w-0 leading-tight">
                             <div className="flex items-center gap-2">
-                                <span className="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700/60 font-mono text-[10px] font-black">{laboratory.lab_code}</span>
-                                <span className="text-xs font-black text-white truncate max-w-[260px] xl:max-w-[420px]">{laboratory.title}</span>
-                                <span className="hidden md:inline px-2 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px] font-bold uppercase">{session.learning_mode}</span>
+                                <span
+                                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-black border ${
+                                        isSandbox
+                                            ? 'bg-emerald-950 text-emerald-300 border-emerald-700/60'
+                                            : 'bg-cyan-950 text-cyan-300 border-cyan-700/60'
+                                    }`}
+                                >
+                                    {isSandbox ? 'FREE SANDBOX' : laboratory.lab_code}
+                                </span>
+                                <span className="text-xs font-black text-white truncate max-w-[260px] xl:max-w-[420px]">
+                                    {isSandbox ? sandboxTitle : laboratory.title}
+                                </span>
+                                {isSandbox ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowSandboxMetaModal(true)}
+                                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[10px] font-bold"
+                                        title="Rename sandbox or edit personal architecture notes"
+                                    >
+                                        Edit Notes
+                                    </button>
+                                ) : (
+                                    <span className="hidden md:inline px-2 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px] font-bold uppercase">
+                                        {session.learning_mode}
+                                    </span>
+                                )}
                             </div>
                             <div className="text-[10px] text-slate-400">
-                                Greg &amp; Co. ICT Hub • Trainee: <strong className="text-slate-200">{session.trainee?.user?.name || auth.user?.name}</strong>
+                                Greg &amp; Co. ICT Hub • {isSandbox ? 'Independent Practice' : 'Trainee'}: <strong className="text-slate-200">{session.trainee?.user?.name || auth.user?.name}</strong>
                             </div>
                         </div>
                     </div>
@@ -625,13 +696,15 @@ function WorkspaceInner({
                             <span>{formatTime(elapsed)}</span>
                         </div>
 
-                        <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">
-                            <span className="text-[10px] font-bold text-slate-400">Progress</span>
-                            <div className="w-20 h-2 rounded-full bg-slate-800 overflow-hidden">
-                                <div className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all" style={{ width: `${progress}%` }} />
+                        {!isSandbox && (
+                            <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">
+                                <span className="text-[10px] font-bold text-slate-400">Progress</span>
+                                <div className="w-20 h-2 rounded-full bg-slate-800 overflow-hidden">
+                                    <div className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all" style={{ width: `${progress}%` }} />
+                                </div>
+                                <span className="text-[11px] font-mono font-bold text-cyan-300">{progress}%</span>
                             </div>
-                            <span className="text-[11px] font-mono font-bold text-cyan-300">{progress}%</span>
-                        </div>
+                        )}
 
                         {!readOnly && (
                             <>
@@ -722,7 +795,17 @@ function WorkspaceInner({
                             <HelpCircle className="w-4 h-4" />
                         </button>
 
-                        {!readOnly ? (
+                        {isSandbox ? (
+                            <button
+                                type="button"
+                                onClick={handleExportSandboxToPortfolio}
+                                disabled={exportingPortfolio}
+                                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-black flex items-center gap-1.5 shadow-lg shadow-emerald-600/20"
+                                title="Save a verified topology snapshot of this custom sandbox into your Digital Evidence Portfolio"
+                            >
+                                <Camera className="w-3.5 h-3.5" /> {exportingPortfolio ? 'Saving...' : 'Save to Portfolio'}
+                            </button>
+                        ) : !readOnly ? (
                             <button
                                 type="button"
                                 onClick={handleSubmitLab}
@@ -893,6 +976,59 @@ function WorkspaceInner({
                 onOpenTerminal={handleOpenDeviceTerminal}
                 readOnly={readOnly}
             />
+
+            {/* Sandbox Title & Notes Modal */}
+            {showSandboxMetaModal && (
+                <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
+                    <div className="max-w-md w-full rounded-2xl bg-slate-900 border border-slate-700 overflow-hidden shadow-2xl">
+                        <div className="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+                            <h3 className="text-sm font-black text-white">Sandbox Project Details &amp; Notes</h3>
+                            <button type="button" onClick={() => setShowSandboxMetaModal(false)}>
+                                <X className="w-4 h-4 text-slate-400 hover:text-white" />
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveSandboxMeta} className="p-5 space-y-3.5 text-xs">
+                            <div>
+                                <label className="block font-bold text-slate-300 mb-1">Sandbox Title</label>
+                                <input
+                                    type="text"
+                                    required
+                                    maxLength={160}
+                                    value={sandboxTitle}
+                                    onChange={(e) => setSandboxTitle(e.target.value)}
+                                    className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white focus:border-cyan-500 focus:outline-none"
+                                />
+                            </div>
+                            <div>
+                                <label className="block font-bold text-slate-300 mb-1">Personal Architecture Notes / Goals</label>
+                                <textarea
+                                    rows={4}
+                                    maxLength={2000}
+                                    value={sandboxNotes}
+                                    onChange={(e) => setSandboxNotes(e.target.value)}
+                                    placeholder="Record IP plan, VLAN design, test results, or goals for this custom lab..."
+                                    className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-slate-200 focus:border-cyan-500 focus:outline-none"
+                                />
+                            </div>
+                            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSandboxMetaModal(false)}
+                                    className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold"
+                                >
+                                    Save Details
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {/* Help Modal */}
             {showHelpModal && (

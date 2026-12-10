@@ -212,6 +212,7 @@ class RoleDashboardService
         // Active resumable practical session (Core Lab, CyberChef, or Virtual SOC)
         $activeLabSession = LabSession::with('laboratory:id,lab_code,title,lab_type')
             ->where('trainee_id', $trainee->id)
+            ->where('is_sandbox', false)
             ->where('status', 'in_progress')
             ->latest('updated_at')
             ->first();
