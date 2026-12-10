@@ -1,8 +1,8 @@
 # Development Progress Tracker
 ## GREG & CO. CYBERSECURITY PRACTICAL TRAINING SIMULATOR
 **Institution:** Greg & Co. ICT Hub  
-**Active Checkpoint:** `checkpoint/v2.0-pre-expansion-audit` (`d97f285`)  
-**Last Updated:** 2026-12-05
+**Active Checkpoint:** `v3.3` (`3491c13`, live on Hostinger)  
+**Last Updated:** 2026-12-10
 
 ---
 
@@ -39,6 +39,7 @@
 | **Phase 10** | Certificates, Enhanced Dashboards & Advanced Analytics | 5 role-specific dashboards (`Administrator`, `Instructor`, `Trainee` with Continue Learning & Resume Practical Session, `Invigilator`, `Assessor`), unified filterable Institutional Analytics Hub (course, cohort, trainee, instructor, date range, assessment type) distinguishing `active`, `completed`, `pending`, `absent`, and `ungraded` records with Chart.js charts, pagination, performance composite indexes (`2026_12_05_000007`), strict RBAC isolation, and authorized CSV/JSON exports | **Done** | Verified via PHPUnit (`RoleDashboardsAndAnalyticsTest`: 2/2), Pint, Vite offline build |
 | **Phase 11** | Offline LAN Packaging, Performance & Final QA | OWASP ASVS defensive security review (`SecurityHeadersMiddleware`, encrypted & production-secure session cookies, production default-credential guard, static zero-OS-exec & zero-CDN audit), `cyberlab:backup` + `cyberlab:verify-restore` + audited `cyberlab:prune-retention`, empirical `30/50/100/200` trainee benchmark, and all 8 authoritative QA/security/ops reports in `docs/` | **Done** | Verified via PHPUnit (`SecurityAndAsvsVerificationTest`: 506 assertions), Pint, Vite offline build, isolated backup restore |
 | **Capstone** | Unified Platform Integration, 23-Step E2E Verification & Documentation | Unified `LmsGradebookService` (pulling lesson-linked/cohort labs + released Examination Centre `ExamResult`), `is_published` launch guards (`SimulatorController` & `CyberChefLabController`), zero-duplicate grouped navigation (`AuthenticatedLayout.tsx`), fixed `LmsCourseController` `is_bookmarked` & `PortfolioService` `CyberChefRecipeVersion` cross-module bugs, `CompletePlatformWorkflowTest` (all 23 steps, 60 assertions), `FINAL_IMPLEMENTATION_MATRIX.md`, `ASSESSOR_MANUAL.md`, `PLATFORM_MANUALS_INDEX.md` | **Done** | Full Suite **`87/87` PHPUnit Tests Passing (`1,961` Assertions, `0` Failures)**, Pint clean, Vite offline build clean |
+| **v3.2–v3.3 Enhancements** | Beginner Networking Pre-Track, Workspace UX, Switch Port Capacity, Per-PC CLI & My Sandbox Labs | Collapsible left sidebar (8 accordions, zero horizontal scroll); resizable Worksheet (`Hide\|S\|M\|L\|Full`) + collapsible Library/Tools; vertical searchable tool menu beside terminal; 6 Basic Networking Pre-Track labs (`NET-01`..`NET-06`) + `NET-FUND-100` LMS course; realistic Switch port capacity (`4/8/16/24/48/Unlimited`, live `PORTS X/Y` badge, `fa0/x`/`gi0/x` allocation & enforcement); per-PC/Server `CMD / CLI` (Windows CMD + Linux shell); **My Sandbox Labs** (`/sandbox` build-your-own blank/starter topologies with Portfolio snapshot export & strict grade isolation); all 62 branded Word (`.docx`) trainee guides (`v3.3`) uploaded into LMS Training Resources | **Done** | `BasicNetworkingLabsTest` (`4/4`, 48 assertions), `TraineeSandboxLabsTest` (`1/1`, 33 assertions), `CyberLabSimulatorTest` (`4/4`, 34 assertions), Pint clean, Vite offline build clean, live on Hostinger |
 
 ---
 

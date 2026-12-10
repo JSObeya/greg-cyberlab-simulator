@@ -2,8 +2,8 @@
 ## GREG & CO. CYBERSECURITY PRACTICAL TRAINING SIMULATOR
 **Institution:** Greg & Co. ICT Hub  
 **Database Engine:** MySQL 8 (Production & Laragon LAN) / SQLite (Local Dev & PHPUnit `:memory:`)  
-**Current Tables:** 100 Domain Tables + 3 Laravel System Tables (across 17 migrations)  
-**Last Updated:** 2026-12-05
+**Current Tables:** 106 Domain Tables + 3 Laravel System Tables (across 19 migrations)  
+**Last Updated:** 2026-12-10
 
 ---
 
@@ -163,3 +163,16 @@ erDiagram
 ## Implemented Dashboard & Analytics Performance Indexes (`2026_12_05_000007`)
 
 - Added composite indexes across `lab_sessions`, `assessment_results`, `exam_attempts`, `exam_results`, `lms_assignment_submissions`, and `lms_attendance_records` to keep role-specific dashboards and multi-dimensional analytics queries fast on both MySQL 8 and SQLite.
+
+---
+
+## Implemented Additive Official GCHQ CyberChef Schema (`2026_12_06_000001`)
+
+- **6 New Additive Tables:** `cyberchef_operation_policies`, `cyberchef_datasets`, `cyberchef_saved_recipes`, `cyberchef_exercise_versions`, `cyberchef_cohort_assignments`, `cyberchef_usage_logs`.
+
+---
+
+## Implemented Additive Independent Trainee Sandbox Schema (`2026_12_10_000001`)
+
+- **Extended Existing Table:** `lab_sessions` (added `is_sandbox` boolean default `false` indexed, `sandbox_title` string(160) nullable, `sandbox_notes` text nullable, `sandbox_template` string(40) nullable).
+- **Hidden System Template:** Lazily creates non-published `SANDBOX-00` (`lab_type = 'sandbox_template'`, `is_published = false`) so personal sandbox projects reuse `WorkspaceState`, `CommandHistory`, and `EvidenceRecord` with zero pollution of formal LMS labs, gradebook, instructor queues, or analytics.
