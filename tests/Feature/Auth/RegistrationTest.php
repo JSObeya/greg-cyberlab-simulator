@@ -107,4 +107,43 @@ class RegistrationTest extends TestCase
 
         $this->get(route('analytics.index'))->assertOk();
     }
+
+    public function test_admin_can_reset_trainee_password_via_edit_user_and_trainee_can_login(): void
+    {
+        $this->seed(RoleAndUserSeeder::class);
+
+        $admin = User::where('email', 'superadmin@gregicthub.test')->firstOrFail();
+        $trainee = User::where('email', 'trainee@gregicthub.test')->firstOrFail();
+
+        // Short (<8 chars) password fails validation cleanly
+        $this->actingAs($admin)
+            ->put(route('admin.users.update', $trainee), [
+                'name' => $trainee->name,
+                'email' => $trainee->email,
+                'role_id' => $trainee->role_id,
+                'status' => 'active',
+                'password' => '123456',
+            ])
+            ->assertSessionHasErrors('password');
+
+        // Valid >=8 chars password updates and flashes confirmation
+        $this->actingAs($admin)
+            ->put(route('admin.users.update', $trainee), [
+                'name' => $trainee->name,
+                'email' => $trainee->email,
+                'role_id' => $trainee->role_id,
+                'status' => 'active',
+                'password' => 'ResetPass2026!',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // Logout admin and confirm trainee logs in with the newly reset password
+        $this->post('/logout');
+        $this->post('/login', [
+            'email' => $trainee->email,
+            'password' => 'ResetPass2026!',
+        ])->assertRedirect(route('dashboard', absolute: false));
+        $this->assertAuthenticatedAs($trainee);
+    }
 }

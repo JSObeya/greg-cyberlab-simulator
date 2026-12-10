@@ -126,26 +126,48 @@ class AdminController extends Controller
             'password' => ['nullable', 'string', 'min:8'],
         ]);
 
-        $update = [
-            'name' => $validated['name'],
-            'email' => strtolower($validated['email']),
-            'role_id' => $validated['role_id'],
-            'status' => $validated['status'],
-            'phone' => $validated['phone'] ?? null,
-        ];
-
-        if (! empty($validated['password'])) {
-            $update['password'] = Hash::make($validated['password']);
+        $role = Role::findOrFail($validated['role_id']);
+        if ($role->slug === RoleSlug::SUPER_ADMIN->value && ! $request->user()->isSuperAdmin()) {
+            abort(403, 'Only Super Administrators may assign the Super Administrator role.');
         }
 
-        $user->update($update);
+        $user->name = $validated['name'];
+        $user->email = strtolower($validated['email']);
+        $user->role_id = $validated['role_id'];
+        $user->status = $validated['status'];
+        $user->phone = $validated['phone'] ?? null;
+
+        if ($validated['status'] === 'active' && $user->email_verified_at === null) {
+            $user->email_verified_at = now();
+        }
+
+        $passwordReset = false;
+        if (! empty($validated['password'])) {
+            $user->password = Hash::make($validated['password']);
+            $passwordReset = true;
+        }
+
+        $user->save();
+
         if ($user->trainee) {
             $user->trainee->update(['status' => $validated['status']]);
+            if ($validated['status'] === 'active') {
+                Enrolment::where('trainee_id', $user->trainee->id)
+                    ->where('status', 'pending')
+                    ->update(['status' => 'active']);
+            }
         }
 
-        AuditService::record('admin.user_updated', 'User', $user->id, ['status' => $validated['status']]);
+        AuditService::record('admin.user_updated', 'User', $user->id, [
+            'status' => $validated['status'],
+            'password_reset' => $passwordReset,
+        ]);
 
-        return back()->with('success', "Updated user {$user->name}.");
+        $msg = $passwordReset
+            ? "Updated user {$user->name} and reset password successfully."
+            : "Updated user {$user->name}.";
+
+        return back()->with('success', $msg);
     }
 
     public function approveUser(User $user): RedirectResponse

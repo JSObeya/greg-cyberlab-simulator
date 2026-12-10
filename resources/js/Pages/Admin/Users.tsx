@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, router, useForm } from '@inertiajs/react';
 import { PageProps } from '@/types';
-import { UserPlus, CheckCircle2, Trash2, Search, Shield, Edit3, X } from 'lucide-react';
+import { UserPlus, CheckCircle2, Trash2, Search, Shield, Edit3, X, Eye, EyeOff, AlertTriangle } from 'lucide-react';
 
 export default function AdminUsers({
     users,
@@ -22,6 +22,8 @@ export default function AdminUsers({
     const [statusFilter, setStatusFilter] = useState(filters.status || '');
     const [showCreate, setShowCreate] = useState(false);
     const [editingUser, setEditingUser] = useState<any | null>(null);
+    const [showCreatePassword, setShowCreatePassword] = useState(false);
+    const [showEditPassword, setShowEditPassword] = useState(false);
 
     const createForm = useForm({
         name: '',
@@ -66,6 +68,8 @@ export default function AdminUsers({
     };
 
     const openEdit = (u: any) => {
+        editForm.clearErrors();
+        setShowEditPassword(false);
         setEditingUser(u);
         editForm.setData({
             name: u.name,
@@ -81,7 +85,11 @@ export default function AdminUsers({
         e.preventDefault();
         if (!editingUser) return;
         editForm.put(route('admin.users.update', editingUser.id), {
-            onSuccess: () => setEditingUser(null),
+            preserveScroll: true,
+            onSuccess: () => {
+                editForm.reset('password');
+                setEditingUser(null);
+            },
         });
     };
 
@@ -208,14 +216,44 @@ export default function AdminUsers({
             {/* Create Modal */}
             {showCreate && (
                 <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
-                    <form onSubmit={submitCreate} className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-3 text-xs">
+                    <form onSubmit={submitCreate} autoComplete="off" className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-3 text-xs">
                         <div className="flex items-center justify-between">
                             <h3 className="text-base font-black text-white">Create New Account</h3>
                             <button type="button" onClick={() => setShowCreate(false)}><X className="w-4 h-4 text-slate-400" /></button>
                         </div>
+                        {Object.keys(createForm.errors).length > 0 && (
+                            <div className="p-2.5 rounded-lg bg-red-950/80 border border-red-700/70 text-red-200 flex items-start gap-2">
+                                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                                <div className="space-y-0.5">
+                                    {Object.values(createForm.errors).map((err, idx) => (
+                                        <div key={idx}>{err}</div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                         <input required placeholder="Full Name" value={createForm.data.name} onChange={(e) => createForm.setData('name', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
-                        <input required type="email" placeholder="Email Address" value={createForm.data.email} onChange={(e) => createForm.setData('email', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
-                        <input required type="password" placeholder="Temporary Password (min 8 chars)" value={createForm.data.password} onChange={(e) => createForm.setData('password', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
+                        <input required type="email" autoComplete="off" placeholder="Email Address" value={createForm.data.email} onChange={(e) => createForm.setData('email', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
+                        <div className="relative">
+                            <input
+                                required
+                                minLength={8}
+                                type={showCreatePassword ? 'text' : 'password'}
+                                name="new_user_temp_password"
+                                autoComplete="new-password"
+                                placeholder="Temporary Password (min 8 chars)"
+                                value={createForm.data.password}
+                                onChange={(e) => createForm.setData('password', e.target.value)}
+                                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 pr-9 text-white"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowCreatePassword((v) => !v)}
+                                className="absolute right-2.5 top-2 text-slate-400 hover:text-white"
+                                title={showCreatePassword ? 'Hide password' : 'Show password'}
+                            >
+                                {showCreatePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                        </div>
                         <div className="grid grid-cols-2 gap-2">
                             <select value={createForm.data.role_id} onChange={(e) => createForm.setData('role_id', e.target.value)} className="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-white">
                                 {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -232,7 +270,9 @@ export default function AdminUsers({
                         </select>
                         <div className="flex justify-end gap-2 pt-2">
                             <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 font-bold">Cancel</button>
-                            <button type="submit" disabled={createForm.processing} className="px-4 py-2 rounded-lg bg-cyan-600 text-white font-bold">Create User</button>
+                            <button type="submit" disabled={createForm.processing} className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold">
+                                {createForm.processing ? 'Creating...' : 'Create User'}
+                            </button>
                         </div>
                     </form>
                 </div>
@@ -241,27 +281,90 @@ export default function AdminUsers({
             {/* Edit Modal */}
             {editingUser && (
                 <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4">
-                    <form onSubmit={submitEdit} className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-3 text-xs">
+                    <form onSubmit={submitEdit} autoComplete="off" className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-3 text-xs">
                         <div className="flex items-center justify-between">
                             <h3 className="text-base font-black text-white">Edit User: {editingUser.name}</h3>
                             <button type="button" onClick={() => setEditingUser(null)}><X className="w-4 h-4 text-slate-400" /></button>
                         </div>
-                        <input required value={editForm.data.name} onChange={(e) => editForm.setData('name', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
-                        <input required type="email" value={editForm.data.email} onChange={(e) => editForm.setData('email', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
-                        <div className="grid grid-cols-2 gap-2">
-                            <select value={editForm.data.role_id} onChange={(e) => editForm.setData('role_id', e.target.value)} className="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-white">
-                                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                            </select>
-                            <select value={editForm.data.status} onChange={(e) => editForm.setData('status', e.target.value)} className="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-white">
-                                <option value="active">Active</option>
-                                <option value="pending">Pending</option>
-                                <option value="suspended">Suspended</option>
-                            </select>
+
+                        {Object.keys(editForm.errors).length > 0 && (
+                            <div className="p-2.5 rounded-lg bg-red-950/80 border border-red-700/70 text-red-200 flex items-start gap-2">
+                                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                                <div className="space-y-0.5">
+                                    {Object.values(editForm.errors).map((err, idx) => (
+                                        <div key={idx}>{err}</div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-400 mb-1">Full Name</label>
+                            <input required value={editForm.data.name} onChange={(e) => editForm.setData('name', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
                         </div>
-                        <input type="password" placeholder="New Password (leave blank to keep current)" value={editForm.data.password} onChange={(e) => editForm.setData('password', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
+
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-400 mb-1">Email Address</label>
+                            <input required type="email" name="edit_user_email" autoComplete="off" value={editForm.data.email} onChange={(e) => editForm.setData('email', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-white" />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-400 mb-1">Role</label>
+                                <select value={editForm.data.role_id} onChange={(e) => editForm.setData('role_id', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-white">
+                                    {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-400 mb-1">Account Status</label>
+                                <select value={editForm.data.status} onChange={(e) => editForm.setData('status', e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-white">
+                                    <option value="active">Active</option>
+                                    <option value="pending">Pending</option>
+                                    <option value="suspended">Suspended</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                                Reset Password <span className="font-normal text-slate-500">(optional — minimum 8 characters)</span>
+                            </label>
+                            <div className="relative">
+                                <input
+                                    type={showEditPassword ? 'text' : 'password'}
+                                    name="admin_reset_user_password"
+                                    autoComplete="new-password"
+                                    placeholder="Leave blank to keep current password (min 8 chars to reset)"
+                                    value={editForm.data.password}
+                                    onChange={(e) => editForm.setData('password', e.target.value)}
+                                    className={`w-full rounded-lg bg-slate-950 border px-3 py-2 pr-9 text-white ${
+                                        editForm.errors.password ? 'border-red-500' : 'border-slate-700'
+                                    }`}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowEditPassword((v) => !v)}
+                                    className="absolute right-2.5 top-2 text-slate-400 hover:text-white"
+                                    title={showEditPassword ? 'Hide password' : 'Show password'}
+                                >
+                                    {showEditPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                            </div>
+                            {editForm.data.password.length > 0 && editForm.data.password.length < 8 && (
+                                <p className="text-[11px] text-amber-400 mt-1">
+                                    Password must be at least 8 characters ({editForm.data.password.length}/8).
+                                </p>
+                            )}
+                            {editForm.errors.password && (
+                                <p className="text-[11px] text-red-400 mt-1">{editForm.errors.password}</p>
+                            )}
+                        </div>
+
                         <div className="flex justify-end gap-2 pt-2">
-                            <button type="button" onClick={() => setEditingUser(null)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 font-bold">Cancel</button>
-                            <button type="submit" disabled={editForm.processing} className="px-4 py-2 rounded-lg bg-cyan-600 text-white font-bold">Save Changes</button>
+                            <button type="button" onClick={() => setEditingUser(null)} className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">Cancel</button>
+                            <button type="submit" disabled={editForm.processing} className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold">
+                                {editForm.processing ? 'Saving...' : 'Save Changes'}
+                            </button>
                         </div>
                     </form>
                 </div>
