@@ -1,5 +1,6 @@
 import React, { PropsWithChildren, ReactNode, useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
+import ThemeToggleButton from '@/Components/ThemeToggleButton';
 import {
     LayoutDashboard,
     BarChart3,
@@ -291,10 +292,10 @@ export default function AuthenticatedLayout({
                 {/* Brand Header */}
                 <div className={`h-14 px-3 border-b border-slate-800/90 flex items-center ${isCompact ? 'justify-center' : 'justify-between'} gap-2 shrink-0`}>
                     <Link
-                        href={route('dashboard')}
+                        href="/"
                         onClick={() => isMobileDrawer && setMobileOpen(false)}
-                        className="flex items-center gap-2.5 min-w-0"
-                        title="Greg & Co. CyberLab Dashboard"
+                        className="flex items-center gap-2.5 min-w-0 hover:opacity-90 transition"
+                        title="Return to Greg & Co. CyberLab Home Page"
                     >
                         <img src="/images/logo.png" alt="Greg & Co. ICT Hub" className="h-8 w-8 object-contain rounded-lg bg-white p-0.5 shadow shrink-0" />
                         {!isCompact && (
@@ -474,9 +475,16 @@ export default function AuthenticatedLayout({
                         </button>
 
                         <div className="flex items-center gap-2 min-w-0">
-                            <span className="lg:hidden text-xs font-black text-white truncate">
-                                GREG &amp; CO. <span className="text-cyan-400">CYBERLAB</span>
-                            </span>
+                            <Link
+                                href="/"
+                                className="lg:hidden flex items-center gap-1.5 text-xs font-black text-white truncate hover:opacity-90 transition"
+                                title="Return to Home Page"
+                            >
+                                <img src="/images/logo.png" alt="Greg & Co." className="h-6 w-6 object-contain rounded bg-white p-0.5 shrink-0" />
+                                <span className="truncate">
+                                    GREG &amp; CO. <span className="text-cyan-400">CYBERLAB</span>
+                                </span>
+                            </Link>
                             {activeGroup ? (
                                 <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-bold text-slate-200 truncate">
                                     <activeGroup.icon className={`w-3.5 h-3.5 shrink-0 ${activeGroup.accentClass}`} />
@@ -492,6 +500,8 @@ export default function AuthenticatedLayout({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                        <ThemeToggleButton />
+
                         {lmsUnreadNotifications > 0 && (
                             <Link
                                 href={route('lms.dashboard')}

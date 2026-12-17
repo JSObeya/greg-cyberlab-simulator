@@ -30,6 +30,7 @@ import ComponentLibraryPanel from '@/Components/Simulator/ComponentLibraryPanel'
 import NodePropertiesModal from '@/Components/Simulator/NodePropertiesModal';
 import WorksheetPanel, { WorksheetSizeMode } from '@/Components/Simulator/WorksheetPanel';
 import BottomToolDock from '@/Components/Simulator/BottomToolDock';
+import ThemeToggleButton from '@/Components/ThemeToggleButton';
 import { TerminalHostOption } from '@/Components/Simulator/KaliTerminal';
 
 const CLI_CAPABLE_KEYS = new Set([
@@ -654,7 +655,9 @@ function WorkspaceInner({
                         >
                             <ArrowLeft className="w-4 h-4" />
                         </Link>
-                        <img src="/images/logo.png" alt="Greg & Co." className="h-8 w-auto bg-white rounded p-0.5 shrink-0" />
+                        <Link href="/" title="Return to Home Page" className="shrink-0 hover:opacity-90 transition">
+                            <img src="/images/logo.png" alt="Greg & Co." className="h-8 w-auto bg-white rounded p-0.5" />
+                        </Link>
                         <div className="min-w-0 leading-tight">
                             <div className="flex items-center gap-2">
                                 <span
@@ -785,6 +788,8 @@ function WorkspaceInner({
                         >
                             CyberChef Lab
                         </button>
+
+                        <ThemeToggleButton compact />
 
                         <button
                             type="button"

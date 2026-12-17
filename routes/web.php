@@ -351,7 +351,9 @@ Route::middleware(['auth', 'role:super_admin,training_admin'])->prefix('admin')-
 
     Route::get('/curriculum', [AdminController::class, 'curriculum'])->name('curriculum.index');
     Route::post('/courses', [AdminController::class, 'storeCourse'])->name('courses.store');
+    Route::put('/courses/{course}', [AdminController::class, 'updateCourse'])->name('courses.update');
     Route::post('/cohorts', [AdminController::class, 'storeCohort'])->name('cohorts.store');
+    Route::put('/cohorts/{cohort}', [AdminController::class, 'updateCohort'])->name('cohorts.update');
     Route::post('/cohorts/{cohort}/enrol', [AdminController::class, 'enrolTrainee'])->name('cohorts.enrol');
     Route::post('/cohorts/{cohort}/assign-lab', [AdminController::class, 'assignLabToCohort'])->name('cohorts.assign-lab');
     Route::put('/laboratories/{laboratory}', [AdminController::class, 'updateLaboratory'])->name('laboratories.update');

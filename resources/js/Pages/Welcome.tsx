@@ -1,6 +1,7 @@
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { PageProps } from '@/types';
+import ThemeToggleButton from '@/Components/ThemeToggleButton';
 import {
     ShieldCheck,
     Terminal,
@@ -34,7 +35,7 @@ export default function Welcome({
 
             <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                    <Link href="/" className="flex items-center gap-3 hover:opacity-90 transition" title="Greg & Co. CyberLab Home">
                         <img src="/images/logo.png" alt="Greg & Co. ICT Hub" className="h-10 w-auto bg-white rounded-lg p-1 shadow" />
                         <div>
                             <div className="text-sm sm:text-base font-black tracking-tight text-white">
@@ -42,9 +43,10 @@ export default function Welcome({
                             </div>
                             <div className="text-[11px] text-slate-400 font-medium">Greg &amp; Co. ICT Hub • Practical Training Laboratory</div>
                         </div>
-                    </div>
+                    </Link>
 
                     <div className="flex items-center gap-2 sm:gap-3">
+                        <ThemeToggleButton />
                         {auth.user ? (
                             <Link
                                 href={route('dashboard')}

@@ -14,8 +14,10 @@
                 const storedTheme = localStorage.getItem('theme');
                 if (storedTheme === 'light') {
                     document.documentElement.classList.remove('dark');
+                    document.documentElement.setAttribute('data-theme', 'light');
                 } else {
                     document.documentElement.classList.add('dark');
+                    document.documentElement.setAttribute('data-theme', 'dark');
                     if (!storedTheme) {
                         localStorage.setItem('theme', 'dark');
                     }

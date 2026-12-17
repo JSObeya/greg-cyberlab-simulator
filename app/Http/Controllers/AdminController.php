@@ -207,7 +207,10 @@ class AdminController extends Controller
                 ->withCount('enrolments')
                 ->latest()
                 ->get(),
-            'laboratories' => Laboratory::with('course:id,code,title')->orderBy('sort_order')->get(),
+            'laboratories' => Laboratory::where('lab_type', '!=', 'sandbox_template')
+                ->with('course:id,code,title')
+                ->orderBy('sort_order')
+                ->get(),
             'instructors' => Instructor::with('user:id,name,email')->get(),
             'trainees' => Trainee::with('user:id,name,email')->get(),
         ]);
@@ -234,6 +237,31 @@ class AdminController extends Controller
         return back()->with('success', "Course {$course->code} created.");
     }
 
+    public function updateCourse(Request $request, Course $course): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:40', Rule::unique('courses', 'code')->ignore($course->id)],
+            'title' => ['required', 'string', 'max:200'],
+            'description' => ['nullable', 'string'],
+            'level' => ['required', 'string', 'max:50'],
+            'duration_weeks' => ['required', 'integer', 'min:1', 'max:52'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+
+        $course->update([
+            'code' => strtoupper(trim($validated['code'])),
+            'title' => trim($validated['title']),
+            'description' => $validated['description'] ?? $course->description,
+            'level' => $validated['level'],
+            'duration_weeks' => $validated['duration_weeks'],
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $course->is_active,
+        ]);
+
+        AuditService::record('admin.course_updated', 'Course', $course->id, ['code' => $course->code]);
+
+        return back()->with('success', "Course {$course->code} updated successfully.");
+    }
+
     public function storeCohort(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -250,6 +278,35 @@ class AdminController extends Controller
         AuditService::record('admin.cohort_created', 'Cohort', $cohort->id, ['code' => $cohort->code]);
 
         return back()->with('success', "Cohort {$cohort->code} created.");
+    }
+
+    public function updateCohort(Request $request, Cohort $cohort): RedirectResponse
+    {
+        $validated = $request->validate([
+            'course_id' => ['required', 'exists:courses,id'],
+            'code' => ['required', 'string', 'max:50', Rule::unique('cohorts', 'code')->ignore($cohort->id)],
+            'name' => ['required', 'string', 'max:180'],
+            'instructor_id' => ['nullable', 'exists:instructors,id'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date'],
+            'competency_threshold' => ['required', 'integer', 'min:50', 'max:100'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+
+        $cohort->update([
+            'course_id' => $validated['course_id'],
+            'code' => strtoupper(trim($validated['code'])),
+            'name' => trim($validated['name']),
+            'instructor_id' => $validated['instructor_id'] ?: null,
+            'start_date' => $validated['start_date'] ?: null,
+            'end_date' => $validated['end_date'] ?: null,
+            'competency_threshold' => $validated['competency_threshold'],
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $cohort->is_active,
+        ]);
+
+        AuditService::record('admin.cohort_updated', 'Cohort', $cohort->id, ['code' => $cohort->code]);
+
+        return back()->with('success', "Cohort {$cohort->code} updated successfully.");
     }
 
     public function enrolTrainee(Request $request, Cohort $cohort): RedirectResponse
@@ -293,10 +350,16 @@ class AdminController extends Controller
     public function updateLaboratory(Request $request, Laboratory $laboratory): RedirectResponse
     {
         $validated = $request->validate([
+            'lab_code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('laboratories', 'lab_code')->ignore($laboratory->id)],
+            'course_id' => ['sometimes', 'nullable', 'exists:courses,id'],
             'title' => ['required', 'string', 'max:200'],
+            'summary' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'domain_tag' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'difficulty' => ['sometimes', 'required', 'string', 'max:40'],
             'estimated_minutes' => ['required', 'integer', 'min:10', 'max:240'],
             'max_score' => ['required', 'integer', 'min:10', 'max:200'],
             'competency_threshold' => ['required', 'integer', 'min:50', 'max:100'],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:999'],
             'is_published' => ['required', 'boolean'],
         ]);
 
